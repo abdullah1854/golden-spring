@@ -13,7 +13,7 @@ This is an **unofficial, optional desktop frontend** based on [T3 Code](https://
 ## Build
 
 ```sh
-git clone --depth 1 --branch v1.0.0 https://github.com/abdullah1854/golden-spring.git
+git clone --depth 1 --branch v1.0.1 https://github.com/abdullah1854/golden-spring.git
 cd golden-spring
 node frontend/build.ts
 ```
@@ -49,7 +49,7 @@ The final line with a folder path points to **a new directory under `builds/` co
 
 ```text
 I want the optional Golden Spring Home and Usage frontend.
-Check https://github.com/abdullah1854/golden-spring at tag v1.0.0.
+Check https://github.com/abdullah1854/golden-spring at tag v1.0.1.
 Follow AGENTS.md and frontend/README.md. Verify that my desktop version
 matches the pinned tag. Build locally in a new folder. Report the output
 path and rollback steps. Leave the desktop trust decision to me.

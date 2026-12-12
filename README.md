@@ -4,7 +4,7 @@
 
 A little lantern marks the thread you're reading. The sidebar is deep red lacquer, the writing surface is warm paper or dark ink, and the Year of the Goat paper cut appears above an empty composer. Start typing and your work comes first.
 
-[**Download the theme**](https://github.com/abdullah1854/golden-spring/releases/download/v1.0.0/golden-spring.json) · [Install with an agent](#install-with-an-agent) · [Optional frontend](#add-the-home-and-usage-frontend) · [More screenshots](#gallery)
+[**Download the theme**](https://github.com/abdullah1854/golden-spring/releases/download/v1.0.1/golden-spring.json) · [Install with an agent](#install-with-an-agent) · [Optional frontend](#add-the-home-and-usage-frontend) · [More screenshots](#gallery)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/new-thread-dark.png">
@@ -23,7 +23,7 @@ A little lantern marks the thread you're reading. The sidebar is deep red lacque
 
 ## Install the theme
 
-1. Save [golden-spring.json](https://github.com/abdullah1854/golden-spring/releases/download/v1.0.0/golden-spring.json). If you opened the [file in GitHub](golden-spring.json), use **Download raw file**.
+1. Save [golden-spring.json](https://github.com/abdullah1854/golden-spring/releases/download/v1.0.1/golden-spring.json). If you opened the [file in GitHub](golden-spring.json), use **Download raw file**.
 2. In T3 Code open **Settings → Appearance → Add a theme**. Choose **Theme file** and drop in the JSON, or paste it under **Theme JSON**. On versions that group imports under **Create theme**, open the importer there.
 3. Choose **Add theme** and select **Golden Spring**. Pick its light and dark previews if you want it to follow your system.
 
@@ -39,8 +39,8 @@ Use this on the machine running T3 Code. It verifies the versioned download and 
   dir=$(mktemp -d)
   cd "$dir"
   curl -fL --proto '=https' --proto-redir '=https' -o golden-spring.json \
-    https://github.com/abdullah1854/golden-spring/releases/download/v1.0.0/golden-spring.json
-  expected=9fa039d5f1afd6d733bdb75c895f59879977830f700ff3978ea17f0a7e3c3180
+    https://github.com/abdullah1854/golden-spring/releases/download/v1.0.1/golden-spring.json
+  expected=d5bc388e2b0b64eb1f96d8c18886ddc38f5d26651085d7a428343346e6976864
   if command -v sha256sum >/dev/null; then
     printf '%s  %s\n' "$expected" golden-spring.json | sha256sum -c -
   else
@@ -59,9 +59,9 @@ A successful install reports `golden-spring`. The CLI can update an existing cop
 Paste this into an agent on the computer running T3 Code.
 
 ```text
-Install only Golden Spring v1.0.0 from https://github.com/abdullah1854/golden-spring.
+Install only Golden Spring v1.0.1 from https://github.com/abdullah1854/golden-spring.
 Read AGENTS.md at that tag. Download the release asset golden-spring.json.
-Verify SHA-256 9fa039d5f1afd6d733bdb75c895f59879977830f700ff3978ea17f0a7e3c3180.
+Verify SHA-256 d5bc388e2b0b64eb1f96d8c18886ddc38f5d26651085d7a428343346e6976864.
 Remember my current theme. Keep my own edits and appearance preference.
 Use the local T3 theme command, verify the selected ID, and tell me how to switch back.
 Leave the frontend and my threads alone.
@@ -72,7 +72,7 @@ Leave the frontend and my threads alone.
 This optional source package targets T3 Code **`v0.1.16-nightly.20261210.6030`**. Check **About T3 Code** before building. A custom frontend runs with the desktop app's permissions. Review the [source changes](frontend/changes.patch) and [build script](frontend/build.ts) first. Use the theme alone if the desktop version differs.
 
 - **Home** brings together questions, approvals, active threads, project filters, quick prompts and the day's activity. Use **Show on Home as brief** on a thread to give its latest brief a place at the top.
-- **Now** keeps threads needing attention and running work within reach. A thin outline marks a collapsed group containing the open thread. With the Working shelf enabled, live groups rise above quiet ones.
+- **Now** keeps threads needing attention and running work within reach. With Golden Spring active, Ongoing threads keep their green left line and bookmark without a background tint. A thin outline marks a collapsed group containing the open thread. With the Working shelf enabled, live groups rise above quiet ones.
 - **Usage** shows 3, 6 or 12 months of activity. Click a day or move with the arrow keys to see its token mix, estimated API value, cache use and model breakdown. Click a square in the sidebar to open that day directly.
 - **Grouping** is optional. Automatic filing starts **off**. Enabling it can move threads on the server. See [behavior and rollback](frontend/README.md#what-changes).
 
@@ -96,7 +96,7 @@ The list depends on available records and diagnostic access. Installing a provid
 
 ## Compatibility and recovery
 
-- **Tested** on the pinned stock and customized web interfaces in Chromium, with both palettes. The theme needs a build that accepts at least 62,459 CSS characters. Older versions with a smaller CSS limit may reject it. The native mobile app has a separate theme system.
+- **Tested** on the pinned stock and customized web interfaces in Chromium, with both palettes. The theme needs a build that accepts at least 62,853 CSS characters. Older versions with a smaller CSS limit may reject it. The native mobile app has a separate theme system.
 - The **theme** contains colors, CSS, inline SVG and a small font subset. It makes no external resource requests. Body copy and code keep their app fonts. Reduced motion leaves the lantern still.
 - To **switch back**, choose your previous theme in Appearance. For CLI recovery, run `t3 theme set t3-chat`. To **remove the custom interface**, choose **View → Restore Bundled Frontend**. Switching themes and restoring the frontend are independent.
 - If the app cannot load a download, confirm you saved a JSON file rather than the GitHub page. Run `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` from a checkout of this release.

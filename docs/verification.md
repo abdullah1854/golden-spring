@@ -1,4 +1,12 @@
-# Golden Spring v1.0.0 verification
+# Golden Spring verification
+
+## v1.0.1 · Ongoing threads
+
+Tested the public theme on the pinned frontend with grouped rows and ungrouped cards in light and dark mode. The idle Ongoing fill changed from 6% green to transparent, matching an ordinary row. The green edge and bookmark remain visible. Hover, selection, the red open-thread highlight and the blue working sweep kept their separate styling.
+
+All 12 existing browser tests passed, plus the two focused checks in each layout. An isolated T3 CLI import matched the generated JSON. The palettes, artwork, font and optional frontend source are unchanged from v1.0.0.
+
+## v1.0.0 · Original release
 
 Tested on macOS with Apple silicon, Node 26, Vite+ 1.10.0 and Chromium. Stock and customized interface checks used [the same upstream commit](https://github.com/pingdotgg/t3code/tree/55b977f806d2c55731f7b7b85b34e3b2659b7580) tagged `v0.1.16-nightly.20261210.6030`. The custom frontend is an optional, version-specific source overlay.
 

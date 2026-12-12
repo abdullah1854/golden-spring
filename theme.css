@@ -220,6 +220,14 @@
 [data-home-row-edge="ongoing"] {
   background-color: #6ec8a6;
 }
+/* Match only the Ongoing tint. Draft, drag, selected and open rows have their own fill. */
+[data-thread-item] [data-sidebar-row][class~="bg-success/6"]:has(> [data-home-row-edge="ongoing"]) {
+  background-color: transparent;
+}
+[data-thread-item]
+  [data-sidebar-row][class~="bg-success/6"]:has(> [data-home-row-edge="ongoing"]):hover {
+  background-color: var(--contrast-sidebar-row-hover);
+}
 
 /* T3's status rail and sweep keep their meaning. Only the current location gets a lantern. */
 [data-thread-item] [data-sidebar-row][aria-current="page"],
