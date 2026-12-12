@@ -1,0 +1,8 @@
+/*
+ * The Now shelf repeats titles, states and places the thread list already shows. Drawing them
+ * from an attribute leaves the thread's own row as the one text match for find in page and text
+ * locators; each shelf button's aria-label names it for assistive technology.
+ */
+[data-now-shelf-text]::before {
+  content: attr(data-now-shelf-text);
+}

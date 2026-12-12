@@ -1,0 +1,1000 @@
+diff --git a/apps/web/index.html b/apps/web/index.html
+index 7f8be6fa934c7776090420a590fcf618f0b73421..0befcb93f6758e510c79bbea5719996d3a5fdb4a 100644
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -7,9 +7,7 @@
+       content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+     />
+     <meta name="theme-color" content="#000000" />
+-    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+-    <link rel="manifest" href="/manifest.webmanifest" />
++    <link rel="icon" type="image/svg+xml" href="/spring.svg" />
+     <script>
+       (() => {
+         const LIGHT_BACKGROUND = "#ffffff";
+@@ -683,20 +681,14 @@
+         white-space: nowrap;
+       }
+     </style>
+-    <script>
+-      // Desktop's preload injects branding before page scripts. Titling before the <title> below
+-      // parses keeps Electron from reporting the web build's channel to the window first.
+-      const desktopDisplayName = window.desktopBridge?.getAppBranding?.()?.displayName;
+-      if (desktopDisplayName) document.title = desktopDisplayName;
+-    </script>
+     <!-- vite.config.ts stamps the web build's channel into this title. -->
+-    <title>T3 Code</title>
++    <title>Golden Spring</title>
+   </head>
+   <body>
+     <div id="root">
+       <div id="boot-shell">
+-        <div id="boot-shell-card" aria-label="T3 Code splash screen">
+-          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="T3 Code" />
++        <div id="boot-shell-card" aria-label="Golden Spring splash screen">
++          <img id="boot-shell-logo" src="/spring.svg" alt="Golden Spring" />
+           <p id="boot-shell-progress" role="status" aria-live="polite"></p>
+         </div>
+       </div>
+diff --git a/apps/web/src/branding.ts b/apps/web/src/branding.ts
+index bf5b76f0dd1b7a4dd698ea943eaa0cc0520c2b82..3b8c675136fc8b7457cbaec1751b7ab18e1bfc10 100644
+--- a/apps/web/src/branding.ts
++++ b/apps/web/src/branding.ts
+@@ -19,16 +19,17 @@ const hostedAppChannel = import.meta.env.VITE_HOSTED_APP_CHANNEL?.trim().toLower
+ export const HOSTED_APP_CHANNEL =
+   hostedAppChannel === "latest" || hostedAppChannel === "nightly" ? hostedAppChannel : null;
+ export const HOSTED_APP_CHANNEL_LABEL = resolveHostedAppChannelLabel(HOSTED_APP_CHANNEL);
+-export const APP_BASE_NAME = injectedDesktopAppBranding?.baseName ?? "T3 Code";
++export const APP_BASE_NAME = "Golden Spring";
+ export const APP_STAGE_LABEL =
+   injectedDesktopAppBranding?.stageLabel ??
+   resolveWebAppStageLabel({
+     hostedAppChannel: HOSTED_APP_CHANNEL,
+     development: import.meta.env.DEV,
+   });
+-export const APP_DISPLAY_NAME =
+-  injectedDesktopAppBranding?.displayName ??
+-  formatAppDisplayName({ baseName: APP_BASE_NAME, stageLabel: APP_STAGE_LABEL });
++export const APP_DISPLAY_NAME = formatAppDisplayName({
++  baseName: APP_BASE_NAME,
++  stageLabel: APP_STAGE_LABEL,
++});
+ export const APP_VERSION = import.meta.env.APP_VERSION || "0.0.0";
+ export const DESKTOP_DOWNLOAD_URL = "https://t3.codes/download";
+ // Redirects to the App Store or Google Play to match the phone that opens it.
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index 92813acff6f2016d2a0d1fad1d7392d0f841620c..a3da162534017f211d92217383a8015353e2e8aa 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -347,6 +347,7 @@ import {
+   type ComposerPromptHistory,
+ } from "./chat/composerPromptHistory";
+ import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
++import { RecentUploadsGallery } from "./home/RecentUploadsGallery";
+ import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
+ import { pendingDraftWork } from "./chat/pendingDraftWork";
+ import {
+@@ -4531,6 +4532,13 @@ export default function ChatView(props: ChatViewProps) {
+                   </div>
+                 </div>
+               </div>
++              {isDraftHeroState && !embedded && composerBannerItems.length === 0 ? (
++                <RecentUploadsGallery
++                  environmentId={activeProject?.environmentId ?? null}
++                  projectId={activeProject?.id ?? null}
++                  previewThreadKey={routeThreadKey}
++                />
++              ) : null}
+             </div>
+
+             {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser && !embedded ? (
+diff --git a/apps/web/src/components/CommandPalette.tsx b/apps/web/src/components/CommandPalette.tsx
+index c5293a4f389b6c6d569041a2a08067a21abe010a..43687bc3d97d8a77377488cc7019732665bbb331 100644
+--- a/apps/web/src/components/CommandPalette.tsx
++++ b/apps/web/src/components/CommandPalette.tsx
+@@ -74,6 +74,7 @@ import {
+   FileSearchIcon,
+   FolderGit2Icon,
+   FolderIcon,
++  HouseIcon,
+   FolderPlusIcon,
+   MessageSquareDashedIcon,
+   LinkIcon,
+@@ -273,6 +274,7 @@ import {
+   useCommandPaletteThreadItems,
+ } from "./CommandPaletteThreadItems";
+ import { useCommandPaletteSettingsItems } from "./CommandPaletteSettingsItems";
++import { useAutoFilePaletteItems } from "./home/autoFilePaletteItems";
+ import { useCommandPaletteThemeItems } from "./CommandPaletteThemeItems";
+ import {
+   PORT_FORWARD_GROUP_PREFIX,
+@@ -561,6 +563,7 @@ function OpenCommandPaletteDialog(props: {
+   const desktopLocalBootstraps = useDesktopLocalBootstraps();
+   const primaryEnvironmentId = usePrimaryEnvironmentId();
+   const settingsSearchItems = useCommandPaletteSettingsItems(deferredQuery.trim().length > 0);
++  const autoFileItems = useAutoFilePaletteItems();
+   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
+     useHandleNewThread();
+   const paletteRouteTarget = useThreadRouteTarget();
+@@ -1934,6 +1937,17 @@ function OpenCommandPaletteDialog(props: {
+   actionItems.push(changeAppearanceItem);
+
+   actionItems.push(themeEditorItem);
++  actionItems.push({
++    kind: "action",
++    value: "action:home",
++    searchTerms: ["home", "needs you", "running", "projects"],
++    title: gt`Open Home`,
++    icon: <HouseIcon className={ITEM_ICON_CLASS} />,
++    run: async () => {
++      await navigate({ to: "/" });
++    },
++  });
++  actionItems.push(...autoFileItems);
+
+   if (environments.some((environment) => environment.serverConfig !== null)) {
+     actionItems.push({
+diff --git a/apps/web/src/components/CommandPaletteThreadActions.tsx b/apps/web/src/components/CommandPaletteThreadActions.tsx
+index 84cc5f55928d7fea3ae435fe0e688a65ef164a74..4078e972dba6890a05a2d6dc92a6c9058b79fb3b 100644
+--- a/apps/web/src/components/CommandPaletteThreadActions.tsx
++++ b/apps/web/src/components/CommandPaletteThreadActions.tsx
+@@ -1,6 +1,7 @@
+ import type { ContextMenuItem, KeybindingCommand, ScopedThreadRef } from "@t3tools/contracts";
+ import {
+   ArchiveIcon,
++  BookmarkIcon,
+   CheckIcon,
+   CircleCheckIcon,
+   ClockIcon,
+@@ -36,6 +37,7 @@ const ICONS: Record<string, LucideIcon> = {
+   "list-tree": ListTreeIcon,
+   ungroup: UngroupIcon,
+   archive: ArchiveIcon,
++  bookmark: BookmarkIcon,
+   "circle-check": CircleCheckIcon,
+   clock: ClockIcon,
+   copy: CopyIcon,
+diff --git a/apps/web/src/components/NoProjectsHero.tsx b/apps/web/src/components/NoProjectsHero.tsx
+index 3caafef60293ea29119e5c17408573c03e89535d..37c5ad33bbf47034fec63725961f422317e7010b 100644
+--- a/apps/web/src/components/NoProjectsHero.tsx
++++ b/apps/web/src/components/NoProjectsHero.tsx
+@@ -1,3 +1,4 @@
++import type { ReactNode } from "react";
+ import { workspaceAreaProps } from "../lib/workspaceFocus";
+ import { T, useGT } from "gt-react";
+ import { MessageSquareDashedIcon, PlusIcon } from "lucide-react";
+@@ -11,7 +12,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
+ import { SidebarInset } from "./ui/sidebar";
+ import { WorkspacePageHeader } from "./WorkspacePageHeader";
+
+-export function NoProjectsHero() {
++export function NoProjectsHero({ notice }: { notice?: ReactNode }) {
+   const gt = useGT();
+   const contentArea = workspaceAreaProps("home", 1, gt`Home`);
+   const primaryEnvironmentId = usePrimaryEnvironmentId();
+@@ -27,6 +28,7 @@ export function NoProjectsHero() {
+       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
+         {/* The desktop window only moves where CSS opts in, so keep a titlebar strip. */}
+         {isElectron ? <WorkspacePageHeader electron /> : null}
++        {notice}
+         <Empty size="hero" className="flex-1">
+           <div className="w-full max-w-lg px-8 py-12">
+             <EmptyHeader className="max-w-none">
+diff --git a/apps/web/src/components/Sidebar.logic.ts b/apps/web/src/components/Sidebar.logic.ts
+index 77281dfa07bb8b506d1748ff8117ef3cbbfba7c7..b77dd89b53beed608f426ff52d767396708690a2 100644
+--- a/apps/web/src/components/Sidebar.logic.ts
++++ b/apps/web/src/components/Sidebar.logic.ts
+@@ -1252,6 +1252,16 @@ export function resolveWorkingStartedAt(
+   return resolveThreadWorkingStartedAt(thread);
+ }
+
++export function hasPlanReadyPrompt(thread: ThreadStatusInput): boolean {
++  return (
++    !backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []) &&
++    !thread.hasPendingUserInput &&
++    thread.interactionMode === "plan" &&
++    isLatestRunSettled(thread.latestRun, thread.runtime) &&
++    thread.hasActionableProposedPlan
++  );
++}
++
+ export function resolveThreadStatusPill(input: {
+   thread: ThreadStatusInput;
+ }): ThreadStatusPill | null {
+@@ -1345,12 +1355,7 @@ export function resolveThreadStatusPill(input: {
+
+   if (backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])) return waiting;
+
+-  const hasPlanReadyPrompt =
+-    !thread.hasPendingUserInput &&
+-    thread.interactionMode === "plan" &&
+-    isLatestRunSettled(thread.latestRun, thread.runtime) &&
+-    thread.hasActionableProposedPlan;
+-  if (hasPlanReadyPrompt) {
++  if (hasPlanReadyPrompt(thread)) {
+     return {
+       label: msg("Plan Ready"),
+       colorClass: "text-violet-600 dark:text-violet-300/90",
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+index 7d5d4d6d4bbde3e365b30b39807689b9d7e36fb7..3173244b773e2b70a6194a7ac96982a89694b665 100644
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -258,6 +258,17 @@ import { copyThreadReference } from "../lib/copyThreadReference";
+ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+ import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
+ import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
++import { SidebarActivityHeatmap } from "./home/SidebarActivityHeatmap";
++import { SidebarNowShelf } from "./home/SidebarNowShelf";
++import { AutoFileThreads } from "./home/useAutoFileThreads";
++import { homeTagMenuState } from "./home/ongoingMenu";
++import { useHomeTagMenuAction } from "./home/useHomeTagMenuAction";
++import { inSavedOrder, keepSavedGroupOrder, listGroupsRecentFirst } from "./home/groupWorkingFirst";
++import {
++  guardActiveOrderDrop,
++  listActiveTopLevel,
++  topActiveThreadKey,
++} from "./home/sidebarActiveOrder";
+ import {
+   joinableGroups,
+   openThreadGroupDialog,
+@@ -540,7 +551,7 @@ function useSidebarThreads(input: {
+       ? settledTail.count
+       : THREAD_LIST_SETTLED_INITIAL_COUNT;
+
+-  const partition = partitionSidebarThreads({
++  const listed = partitionSidebarThreads({
+     threads,
+     scopedProjectKeys,
+     delegatedUnderParent,
+@@ -551,6 +562,17 @@ function useSidebarThreads(input: {
+     sortActiveBySend: folderGroups !== null,
+     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
+   });
++  const recent = listGroupsRecentFirst(listed, folderGroups === null);
++  const partition = {
++    ...listed,
++    ...recent,
++    ...listActiveTopLevel(recent.activeThreads, {
++      folders: folderGroups !== null,
++      workingShelfEnabled,
++      holdsDropIntoActive: optimisticDrop?.section === "active",
++      isWorking: listed.isWorking,
++    }),
++  };
+
+   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
+     partition;
+@@ -790,6 +812,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
+     visibleThreads: partition.visibleThreads,
+     snoozeNow: preciseNow,
+     inboxReturnAt: inboxObservation.returnedAt,
++    isWorking: inboxObservation.isWorking,
+   };
+ }
+
+@@ -1007,6 +1030,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     archiveThread,
+     deleteThread,
+   } = useThreadActions();
++  const runHomeTagAction = useHomeTagMenuAction(setThreadAutoSettle);
+   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+     reportFailure: false,
+   });
+@@ -1381,6 +1405,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     activeKeys,
+     pinnedKeysById,
+     activeKeysById,
++    reorderedGroups,
++    activeAutoOrdered,
+   } = useSidebarThreads({
+     projectScopeKey,
+     scopedProjectKeys,
+@@ -1889,6 +1915,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     };
+   };
+
++  // The Now shelf sits above the list, so its height moves every row in it.
++  const noteNowShelfLayout = useStableCallback(() => shiftGuardRef.current?.update());
+   const attachTreeRef = (node: HTMLUListElement) => {
+     const detachMotion = attachListMotionRef(node);
+     const detachTree = attachSidebarTree(node);
+@@ -2118,7 +2146,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     if (!outline) return;
+     const targets = groupPinTargets(outline);
+     if (!checkThreadOperations(targets)) return;
+-    const refs = targets.map((member) => scopeThreadRef(member.environmentId, member.id));
++    const refs = inSavedOrder(targets, reorderedGroups).map((member) =>
++      scopeThreadRef(member.environmentId, member.id),
++    );
+     if (outline.section === "pinned") {
+       const confirmation = requestThreadGroupUnpinConfirmation(outline.group.name);
+       for (const ref of refs) attemptUnpin(ref, confirmation);
+@@ -2352,16 +2382,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   const dragActivationY = dragState?.activationY;
+   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
+   const planDrop = (activeKey: string, overId: string) => {
+-    const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
+-    if (target === null) return null;
+     const outline = groupOutlines.get(activeKey);
++    const target = guardActiveOrderDrop(
++      keepSavedGroupOrder(
++        resolveSidebarDropTarget(sidebarListItems, activeKey, overId),
++        outline ? null : activeKey,
++        reorderedGroups,
++      ),
++      outline ?? threadByKey.get(activeKey),
++      outline?.section ?? sectionByThreadKey.get(activeKey),
++      activeAutoOrdered,
++      topActiveThreadKey(
++        activeKeys,
++        activeKeysById,
++        outline ? outline.members.map(threadShellKey) : [activeKey],
++      ),
++    );
++    if (target === null) return null;
+     if (outline) {
+       const pinned = target.section === "pinned";
+       const order = pinned ? target.pinnedOrder : target.activeOrder;
+       const current = pinned ? pinnedKeys : activeKeys;
+       if (order.every((key, index) => key === current[index])) return null;
+       // Unpinned members of a pinned group follow its pinned members and hold no place of their own.
+-      const members = outline.members.filter((member) => !pinned || member.pinnedAt != null);
++      const members = inSavedOrder(outline.members, reorderedGroups).filter(
++        (member) => !pinned || member.pinnedAt != null,
++      );
+       const assignments = planSidebarGroupMove({
+         members: members.map(threadShellKey),
+         target,
+@@ -3093,6 +3139,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                     }
+                   : null,
+               isPinned,
++              ...homeTagMenuState(thread),
+               isSettled,
+               autoSettleEnabled: thread.autoSettleDisabledAt == null,
+               isSnoozed,
+@@ -3215,6 +3262,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+           case "unpin":
+             attemptUnpin(threadRef);
+             return;
++          case "toggle-ongoing":
++          case "toggle-home-brief":
++            void runHomeTagAction(thread, clicked.value);
++            return;
+           case "turn-into-project": {
+             const result = await turnThreadIntoProject(threadRef);
+             if (result._tag === "Success") {
+@@ -3489,6 +3540,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
+   return (
+     <SidebarFolderDrop>
++      <AutoFileThreads projectKeys={logicalProjectKeys} projects={projectByKey} />
+       <SidebarChromeHeader isElectron={isElectron} />
+       <SidebarContent
+         ref={sidebarContentRef}
+@@ -3540,6 +3592,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+         }
+       >
+         <SidebarGroup className="flex-1" role="presentation">
++          {/* Outside the sortable list: no drag, motion or index navigation reaches it. */}
++          {isSearchingThreads ? null : (
++            <SidebarNowShelf
++              pinned={pinnedThreads}
++              active={activeThreads}
++              working={workingThreads}
++              projectNames={projectDisplayNameByKey}
++              currentKey={routeRowThreadKey}
++              frozen={dragState !== null}
++              onOpen={handleThreadClickStable}
++              onLayoutChange={noteNowShelfLayout}
++            />
++          )}
+           {isSearchingThreads ? (
+             threadSearchResults.length > 0 ? (
+               <DndContext
+@@ -4071,6 +4136,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                           );
+                           break;
+                         case "settled-header":
++                          items.push(
++                            <SidebarActivityHeatmap
++                              key="activity-heatmap"
++                              pinToBottom={workingThreads.length + snoozedThreads.length === 0}
++                            />,
++                          );
+                           items.push(
+                             <SidebarSectionHeader
+                               key="settled-shelf-header"
+diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
+index 41d7914bb71c2eb5b732a67e90bd247220f624b7..d9140b261171dc11fb005aed8447230061ccc230 100644
+--- a/apps/web/src/components/sidebar/SidebarChrome.tsx
++++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
+@@ -1,4 +1,10 @@
+-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
++import {
++  ArrowLeftIcon,
++  ArrowRightIcon,
++  ChartNoAxesColumnIcon,
++  HouseIcon,
++  SettingsIcon,
++} from "lucide-react";
+ import type { ReactNode } from "react";
+ import { T, useGT } from "gt-react";
+ import { memo } from "react";
+@@ -174,7 +180,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+   const gt = useGT();
+   return (
+     <Link
+-      aria-label={gt`T3 Code home`}
++      aria-label={gt`Golden Spring home`}
+       className={cn(
+         "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
+         onBackdrop ? "text-white" : "text-foreground",
+@@ -189,7 +195,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+   return (
+     <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
+-      <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />
++      <T3Wordmark aria-hidden className="h-4 w-auto shrink-0 self-center" />
+       <span
+         className={cn(
+           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
+@@ -197,7 +203,7 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+         )}
+       >
+         {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
+-        {"Code"}
++        {"Golden Spring"}
+       </span>
+     </span>
+   );
+@@ -283,6 +289,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+         </SidebarMenuItem>
+       ) : (
+         <>
++          <SidebarUtilityItem
++            icon={<HouseIcon />}
++            label={gt({ context: "the home screen" })`Home`}
++            onClick={() => {
++              closeMobileSidebar();
++              void navigate({ to: "/" });
++            }}
++          />
+           <SidebarUtilityItem
+             icon={<SettingsIcon />}
+             label={gt`Settings`}
+diff --git a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
+index 4cbae43da2149fd8864a1953155f2069e5951d41..419e1fa0041551e1da3f06fa9bd73b50f323d0fb 100644
+--- a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
++++ b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
+@@ -37,10 +37,12 @@ import {
+ import { cn } from "~/lib/utils";
+ import {
+   animateSidebarLayoutChanges,
+-  resolveSidebarFolderDot,
+   type SidebarSection,
+   type ThreadGroupDestination,
+ } from "../Sidebar.logic";
++import { GroupStatusBadges } from "../home/GroupStatusBadges";
++import { summarizeGroupStatus } from "../home/groupStatusSummary";
++import { HomeOpenMark } from "../home/HomeRowEdge";
+ import {
+   SIDEBAR_GROUP_DRAG_OFFSET,
+   SIDEBAR_SORTABLE_DRAG_DISABLED,
+@@ -229,7 +231,7 @@ export function SidebarThreadGroup(props: {
+   const sharedWake = props.outline.sharedWakeAt
+     ? snoozeWakeLabel(props.outline.sharedWakeAt, { now: props.snoozeNow }, m)
+     : null;
+-  const dot = collapsed ? resolveSidebarFolderDot(members) : null;
++  const statusSummary = collapsed ? summarizeGroupStatus(members) : null;
+   const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
+     id,
+     disabled: props.draggable ? SIDEBAR_SORTABLE_DRAG_ENABLED : SIDEBAR_SORTABLE_DRAG_DISABLED,
+@@ -291,30 +293,18 @@ export function SidebarThreadGroup(props: {
+         aria-expanded={!collapsed}
+         onClick={props.onToggle}
+         className={cn(
+-          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
++          "relative flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+           active
+             ? "text-sidebar-foreground"
+             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
+         )}
+       >
++        {collapsed && active ? <HomeOpenMark kind="group" /> : null}
+         <ChevronDownIcon
+           className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+         />
+         <span className="min-w-0 flex-1 truncate">{group.name}</span>
+-        {dot ? (
+-          <span
+-            className={cn(
+-              "size-1.5 rounded-full",
+-              dot === "attention"
+-                ? "bg-warning"
+-                : dot === "failed"
+-                  ? "bg-error"
+-                  : dot === "unread"
+-                    ? "bg-success"
+-                    : "bg-info",
+-            )}
+-          />
+-        ) : null}
++        <GroupStatusBadges summary={statusSummary} />
+         {sharedWake ? (
+           <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
+             <ClockIcon className="size-3" />
+diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
+index e737018dd9a611be7da05fc1496214724b0e84e8..dc67c952ba848b1f33c1a6e6aff4846fd4334fe8 100644
+--- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
++++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
+@@ -44,6 +44,7 @@ import {
+   AlarmClockIcon,
+   AlarmClockOffIcon,
+   ArrowRightLeftIcon,
++  BookmarkIcon,
+   BotIcon,
+   CheckIcon,
+   CircleAlertIcon,
+@@ -104,6 +105,14 @@ import {
+   resolveThreadListRowStatus,
+   shouldRecedeThreadListRow,
+ } from "@t3tools/client-runtime/state/thread-status";
++import {
++  HOME_ROW_SURFACE_CLASS,
++  recentSeenDoneDeadlineMs,
++  resolveHomeRowHighlight,
++} from "../home/threadStatusHighlight";
++import { HomeRowEdge } from "../home/HomeRowEdge";
++import { SeenDoneIndicator } from "../home/SeenDoneIndicator";
++import { isThreadOngoing } from "../home/ongoingThreads";
+ import {
+   animateSidebarLayoutChanges,
+   resolveSidebarRowAccessibility,
+@@ -662,6 +671,7 @@ const TOP_STATUS_ICONS = {
+   failed: CircleAlertIcon,
+   done: CircleCheckIcon,
+   woke: AlarmClockIcon,
++  ongoing: BookmarkIcon,
+ } as const;
+
+ function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
+@@ -923,13 +933,28 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+     wokeAtDate !== null &&
+     (lastVisitedDate === null || lastVisitedDate < wokeAtDate) &&
+     thread.settledOverride !== "settled";
+-  const shouldRecede = shouldRecedeThreadListRow({
++  const homeRowState = {
+     status,
+     isUnread,
+     isWoke,
+-    isActive: props.isActive,
+-    isSelected,
++    isSettled: variantAction === "unsettle",
++    isOngoing: isThreadOngoing(thread),
++  };
++  const homeHighlight = resolveHomeRowHighlight(homeRowState);
++  const seenDoneDeadlineMs = recentSeenDoneDeadlineMs({
++    ...homeRowState,
++    lastVisitedAt,
++    latestRun: thread.latestRun,
+   });
++  const shouldRecede =
++    homeHighlight === null &&
++    shouldRecedeThreadListRow({
++      status,
++      isUnread,
++      isWoke,
++      isActive: props.isActive,
++      isSelected,
++    });
+   const runStatus =
+     status === "preparing" || status === "working"
+       ? {
+@@ -990,7 +1015,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+                           icon: "done" as const,
+                           className: "text-success-foreground",
+                         }
+-                      : null;
++                      : homeHighlight === "ongoing"
++                        ? {
++                            label: gt({ context: "thread status: ongoing task" })`Ongoing`,
++                            icon: "ongoing" as const,
++                            className: "text-success-foreground",
++                          }
++                        : null;
+   const topStatus =
+     status === "connecting" || status === "reconnecting" || status === "offline"
+       ? {
+@@ -1185,7 +1216,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+           ? cn(draftSurfaceClassName, "text-sidebar-foreground")
+           : shouldRecede
+             ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+-            : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
++            : homeHighlight !== null
++              ? HOME_ROW_SURFACE_CLASS[homeHighlight]
++              : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
+     shouldRecede &&
+       (status === "preparing" || status === "working") &&
+       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
+@@ -1834,6 +1867,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+             />
+           }
+         >
++          <HomeRowEdge highlight={homeHighlight} open={props.isActive} />
+           {/* `contents` keeps one-line rows a single flex row. */}
+           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+             {inFolder ? null : (
+@@ -1939,10 +1973,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+                         topStatus.className,
+                       )}
+                     >
+-                      <TopStatusIcon icon={topStatus.icon} className="size-3" />
++                      <TopStatusIcon
++                        icon={topStatus.icon}
++                        className={outline ? "size-3.5" : "size-3"}
++                      />
+                       {outline ? null : topStatus.label}
+                     </span>
+-                  ) : outline ? null : (
++                  ) : outline ? (
++                    <SeenDoneIndicator deadlineMs={seenDoneDeadlineMs} />
++                  ) : (
+                     <span className="text-xs">
+                       <RelativeTimeLabel
+                         timestamp={
+@@ -2089,6 +2128,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+           />
+         }
+       >
++        <HomeRowEdge highlight={homeHighlight} open={props.isActive} />
+         {/* Set through a class, not an inline height: without app CSS (browser tests), the
+             unstyled contents would overflow a fixed height onto the next card. */}
+         <div
+diff --git a/apps/web/src/components/threadActionMenu.logic.ts b/apps/web/src/components/threadActionMenu.logic.ts
+index fddb4e028bb8513aef256527ece1b998facb66e8..b6664e53ed4a0c2fcaf0814185f2958931e85c87 100644
+--- a/apps/web/src/components/threadActionMenu.logic.ts
++++ b/apps/web/src/components/threadActionMenu.logic.ts
+@@ -3,6 +3,7 @@ import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled"
+ import { msg } from "gt-react";
+
+ import { m, type MessageResolver } from "../i18n/messages";
++import { buildHomeTagMenuItems, type HomeTagMenuId } from "./home/ongoingMenu";
+
+ export type ThreadActionMenuId =
+   | "find"
+@@ -13,6 +14,7 @@ export type ThreadActionMenuId =
+   | "project-settings"
+   | "pin"
+   | "unpin"
++  | HomeTagMenuId
+   | "settle"
+   | "unsettle"
+   | "auto-settle"
+@@ -119,6 +121,9 @@ export interface ThreadActionMenuState {
+     readonly isActive: boolean;
+   } | null;
+   readonly isPinned: boolean;
++  /** The thread carries the Ongoing or Home brief tag. Omitted where the menu offers no such item. */
++  readonly isOngoing?: boolean;
++  readonly isHomeBrief?: boolean;
+   readonly isSettled: boolean;
+   readonly autoSettleEnabled: boolean;
+   readonly isSnoozed: boolean;
+@@ -267,6 +272,7 @@ export function buildThreadActionMenuItems(
+             : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
+         ]
+       : []),
++    ...buildHomeTagMenuItems(state, resolve),
+     ...(state.supports.settlement
+       ? [
+           state.isSettled
+diff --git a/apps/web/src/components/ui/standalone-page.tsx b/apps/web/src/components/ui/standalone-page.tsx
+index 987c4c09a91156d50d6cf1396f20cfc88adf4ad3..2c2491178815c5db3a03b26399875ff65ed45cbb 100644
+--- a/apps/web/src/components/ui/standalone-page.tsx
++++ b/apps/web/src/components/ui/standalone-page.tsx
+@@ -1,5 +1,6 @@
+ import type { ReactNode } from "react";
+
++import { APP_BASE_NAME } from "../../branding";
+ import { T3Wordmark } from "../T3Wordmark";
+
+ export function StandalonePage({ children }: { readonly children: ReactNode }) {
+@@ -23,10 +24,9 @@ export function StandalonePageHeader({
+   return (
+     <>
+       <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
+-        <span className="flex items-baseline gap-1.5" role="img" aria-label="T3 Code">
++        <span className="flex items-baseline gap-1.5" role="img" aria-label={APP_BASE_NAME}>
+           <T3Wordmark className="h-3 w-auto shrink-0 text-foreground" aria-hidden />
+-          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
+-          <span className="text-lg font-medium tracking-tight">Code</span>
++          <span className="text-lg font-medium tracking-tight">{APP_BASE_NAME}</span>
+         </span>
+         {context ? <span className="text-sm">{context}</span> : null}
+       </div>
+diff --git a/apps/web/src/contextMenuFallback.ts b/apps/web/src/contextMenuFallback.ts
+index 7ac9dbec761701bdf03548d6cfbca0b116a2211b..277b3b2321b2a70881828f829dbb3cec9c0ed2eb 100644
+--- a/apps/web/src/contextMenuFallback.ts
++++ b/apps/web/src/contextMenuFallback.ts
+@@ -12,6 +12,14 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
+     { tag: "path", attrs: { d: "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" } },
+     { tag: "path", attrs: { d: "M10 12h4" } },
+   ],
++  bookmark: [
++    {
++      tag: "path",
++      attrs: {
++        d: "M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z",
++      },
++    },
++  ],
+   check: [{ tag: "path", attrs: { d: "M20 6 9 17l-5-5" } }],
+   timer: [
+     { tag: "line", attrs: { x1: "10", x2: "14", y1: "2", y2: "2" } },
+diff --git a/apps/web/src/hooks/useThreadActionMenu.test.ts b/apps/web/src/hooks/useThreadActionMenu.test.ts
+index 433356683bcf539afac5481b6c0cb642f43033e5..03a1c7f0b6e555e8e4b581243a392dc0e08299c8 100644
+--- a/apps/web/src/hooks/useThreadActionMenu.test.ts
++++ b/apps/web/src/hooks/useThreadActionMenu.test.ts
+@@ -44,6 +44,7 @@ vi.mock("../components/ThreadGroupDialog", () => ({
+   ungrouped: vi.fn(),
+   useSetThreadGroups: () => vi.fn(),
+ }));
++vi.mock("../components/home/useHomeTagMenuAction", () => ({ useHomeTagMenuAction: () => vi.fn() }));
+ vi.mock("react", () => ({
+   useCallback: (callback: unknown) => callback,
+   useMemo: (factory: () => unknown) => factory(),
+diff --git a/apps/web/src/hooks/useThreadActionMenu.ts b/apps/web/src/hooks/useThreadActionMenu.ts
+index 0ed5bd05dddb3ea9efe5e3fdbab069f6aa545617..0f6133bc91e7256dc6ba6260489695dc1a556f07 100644
+--- a/apps/web/src/hooks/useThreadActionMenu.ts
++++ b/apps/web/src/hooks/useThreadActionMenu.ts
+@@ -33,6 +33,8 @@ import {
+   type ThreadActionMenuId,
+ } from "../components/threadActionMenu.logic";
+ import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
++import { homeTagMenuState } from "../components/home/ongoingMenu";
++import { useHomeTagMenuAction } from "../components/home/useHomeTagMenuAction";
+ import { stackedThreadToast, toastManager } from "../components/ui/toast";
+ import { copyThreadReference } from "../lib/copyThreadReference";
+ import { m } from "../i18n/messages";
+@@ -107,6 +109,7 @@ export function useThreadActionMenu(input: {
+     turnThreadIntoProject,
+   } = useThreadActions();
+   const setThreadGroups = useSetThreadGroups();
++  const runHomeTagAction = useHomeTagMenuAction(setThreadAutoSettle);
+   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
+     reportFailure: false,
+   });
+@@ -155,6 +158,7 @@ export function useThreadActionMenu(input: {
+       branch: thread.branch ?? null,
+       projectFilter: null,
+       isPinned: thread.pinnedAt != null,
++      ...homeTagMenuState(thread),
+       isSettled: supports.settlement && thread.settledOverride === "settled",
+       autoSettleEnabled: thread.autoSettleDisabledAt == null,
+       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
+@@ -280,6 +284,10 @@ export function useThreadActionMenu(input: {
+           );
+           return;
+         }
++        case "toggle-ongoing":
++        case "toggle-home-brief":
++          await runHomeTagAction(thread, action);
++          return;
+         case "auto-settle:enabled":
+         case "auto-settle:disabled":
+           await reportFailure(m(msg("Failed to update auto-settle")), () =>
+diff --git a/apps/web/src/routes/_chat.index.tsx b/apps/web/src/routes/_chat.index.tsx
+index ad6961f9126399b45e09accdb61c2700cd5c7152..b81ccc7a2b65714d1d84c39973c902fc4a387609 100644
+--- a/apps/web/src/routes/_chat.index.tsx
++++ b/apps/web/src/routes/_chat.index.tsx
+@@ -1,29 +1,13 @@
+-import { workspaceAreaProps } from "../lib/workspaceFocus";
+-import { RefreshIcon } from "~/components/ui/refresh-icon";
+-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+-import { createFileRoute, useRouter } from "@tanstack/react-router";
+-import { T, useGT } from "gt-react";
+-import { useEffect, useEffectEvent, useRef, useState } from "react";
+-
+-import { isElectron } from "../env";
+-import { NoProjectsHero } from "../components/NoProjectsHero";
+-import { sortScopedProjectsForSidebar } from "../components/Sidebar.logic";
+-import { Button } from "../components/ui/button";
++import { createFileRoute } from "@tanstack/react-router";
++import { HomePage, type HomeTab } from "../components/home/HomePage";
++import { isIsoUsageDay } from "../components/home/homeUsage.logic";
+ import { HostedEmptyState } from "../components/HostedEmptyState";
+-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
+-import { SidebarInset } from "../components/ui/sidebar";
+-import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
+-import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+-import {
+-  readProject,
+-  useAllEnvironmentShellsBootstrapped,
+-  useProjects,
+-  useVisibleThreadShells,
+-} from "../state/entities";
+ import { useEnvironments } from "../state/environments";
+
+ function ChatIndexRouteView() {
+   const { authGateState } = Route.useRouteContext();
++  const { project, tab, day } = Route.useSearch();
++  const navigate = Route.useNavigate();
+   const { environments, isReady } = useEnvironments();
+
+   if (authGateState.status === "hosted-static") {
+@@ -31,96 +15,48 @@ function ChatIndexRouteView() {
+     if (environments.length === 0) return <HostedEmptyState />;
+   }
+
+-  return <IndexDraftLanding />;
+-}
+-
+-function IndexDraftLanding() {
+-  const projects = useProjects();
+-  const threads = useVisibleThreadShells();
+-  const bootstrapped = useAllEnvironmentShellsBootstrapped();
+-  const handleNewThread = useNewThreadHandler();
+-  const router = useRouter();
+-  // Read at effect time; this page can stay mounted while the router is already navigating away.
+-  const isStillOnIndex = useEffectEvent(() => router.state.location.pathname === "/");
+-  const startedAttemptRef = useRef<number | null>(null);
+-  const [startState, setStartState] = useState({ failed: false, retryRequest: 0 });
+-
+-  const mostRecentProject =
+-    sortScopedProjectsForSidebar(
+-      projects.filter((project) => project.archivedAt == null),
+-      threads,
+-      "updated_at",
+-    )[0] ?? null;
+-  const attempt = startState.retryRequest;
+-
+-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
+-  useEffect(() => {
+-    // Starting a draft after the user has left would replace the page they picked.
+-    if (mostRecentProject === null || startedAttemptRef.current === attempt || !isStillOnIndex()) {
+-      return;
+-    }
+-    const projectRef = scopeProjectRef(mostRecentProject.environmentId, mostRecentProject.id);
+-    if (readProject(projectRef) === null) {
+-      return;
+-    }
+-    startedAttemptRef.current = attempt;
+-    void handleNewThread(projectRef, { replace: true })
+-      .then((opened) => {
+-        if (opened === null) {
+-          setStartState((state) => ({ ...state, retryRequest: state.retryRequest + 1 }));
+-        }
+-      })
+-      .catch(() => {
+-        setStartState((state) => ({ ...state, failed: true }));
+-      });
+-  }, [attempt, handleNewThread, mostRecentProject]);
+-
+-  if (mostRecentProject !== null) {
+-    return startState.failed ? (
+-      <DraftStartError
+-        onRetry={() => {
+-          setStartState((state) => ({
+-            failed: false,
+-            retryRequest: state.retryRequest + 1,
+-          }));
+-        }}
+-      />
+-    ) : null;
+-  }
+-  // A pending environment cannot prove the workspace is empty.
+-  return bootstrapped ? <NoProjectsHero /> : null;
+-}
+-
+-function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {
+-  const gt = useGT();
+-  const contentArea = workspaceAreaProps("home", 1, gt({ context: "the home screen" })`Home`);
+   return (
+-    <SidebarInset
+-      {...contentArea}
+-      role="main"
+-      className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
+-    >
+-      {isElectron ? <WorkspacePageHeader electron /> : null}
+-      <Empty className="flex-1">
+-        <EmptyHeader className="max-w-md">
+-          <EmptyTitle>
+-            <T>Couldn’t start a new thread</T>
+-          </EmptyTitle>
+-          <EmptyDescription>
+-            <T>The project is still available. Try opening the draft again.</T>
+-          </EmptyDescription>
+-          <div className="mt-5 flex justify-center">
+-            <Button size="sm" onClick={onRetry}>
+-              <RefreshIcon size="md" />
+-              <T>Try again</T>
+-            </Button>
+-          </div>
+-        </EmptyHeader>
+-      </Empty>
+-    </SidebarInset>
++    <HomePage
++      projectKey={project}
++      tab={tab ?? "home"}
++      selectedUsageDay={day}
++      onSelectProject={(key) =>
++        void navigate({ search: (previous) => ({ ...previous, project: key }) })
++      }
++      onSelectTab={(nextTab: HomeTab) =>
++        void navigate({
++          search: (previous) => ({
++            ...previous,
++            tab: nextTab === "usage" ? "usage" : undefined,
++            day: nextTab === "usage" ? previous.day : undefined,
++          }),
++        })
++      }
++      onSelectUsageDay={(nextDay) =>
++        void navigate({
++          search: (previous) => ({
++            ...previous,
++            tab: "usage",
++            day: nextDay,
++          }),
++        })
++      }
++    />
+   );
+ }
+
+ export const Route = createFileRoute("/_chat/")({
++  validateSearch: (
++    raw: Record<string, unknown>,
++  ): {
++    project?: string | undefined;
++    tab?: "usage" | undefined;
++    day?: string | undefined;
++  } => ({
++    project:
++      typeof raw.project === "string" && /^[^:]+:.+$/.test(raw.project) ? raw.project : undefined,
++    tab: raw.tab === "usage" ? "usage" : undefined,
++    day: isIsoUsageDay(raw.day) ? raw.day : undefined,
++  }),
+   component: ChatIndexRouteView,
+ });
+diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
+index 2756fd89f65b03f27455df0f8a5aaff0bafb1c81..0d1b11b7332288d4f3326b39039e7459851c81a4 100644
+--- a/apps/web/vite.config.ts
++++ b/apps/web/vite.config.ts
+@@ -18,6 +18,7 @@ import { cliTestFiles } from "../../scripts/lib/cli-test-files";
+ import { loadRepoEnv } from "../../scripts/lib/public-config";
+ import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
+ import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
++import { readHomeBuildVersion } from "./src/components/home/homeBuildTag";
+ import { desktopFrontendPlugin } from "./vite/desktopFrontend";
+ import { tailwindPlugins } from "./vite/tailwind";
+ import { warmBundledDevPlugin } from "./vite/warmBundledDev";
+@@ -381,7 +382,7 @@ function bootstrapTitlePlugin(): Plugin {
+         hostedAppChannel: configuredHostedAppChannel,
+         development,
+       });
+-      const title = formatAppDisplayName({ baseName: "T3 Code", stageLabel });
++      const title = formatAppDisplayName({ baseName: "Golden Spring", stageLabel });
+       return html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
+     },
+   };
+@@ -439,6 +440,7 @@ export default defineConfig(({ command, mode }) => {
+       warmBundledDevPlugin(),
+       bundledDev ? bundledDevStableNamesPlugin() : undefined,
+     ],
++    publicDir: "spring-static",
+     optimizeDeps: {
+       include: [
+         "@clerk/clerk-js",
+@@ -474,6 +476,9 @@ export default defineConfig(({ command, mode }) => {
+         configuredDesktopUpdateRepository,
+       ),
+       "import.meta.env.VITE_RELEASE_CHANNEL": JSON.stringify(configuredReleaseChannel),
++      "import.meta.env.VITE_HOME_FRONTEND_VERSION": JSON.stringify(
++        readHomeBuildVersion(`${import.meta.dirname}/../..`),
++      ),
+       "import.meta.env.APP_VERSION": JSON.stringify(configuredAppVersion),
+     },
+     resolve: {

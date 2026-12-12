@@ -1,0 +1,59 @@
+/*
+ * A light band that crosses a running thread's row from left to right, then rests.
+ * Stepped and duty-cycled like the app's own status animations, so the compositor draws a few
+ * discrete frames per cycle instead of one per display refresh. Transform only: no layout or paint.
+ */
+@keyframes home-working-sweep {
+  0% {
+    transform: translateX(-100%);
+    animation-timing-function: steps(16);
+  }
+  42% {
+    transform: translateX(400%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+[data-home-row-sweep] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 25%;
+  pointer-events: none;
+  /* Parked off the leading edge; the row surface clips it. */
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--info) 26%, transparent),
+    transparent
+  );
+}
+
+/* Without motion the band stays parked, so reduced-motion users see only the bar and tint. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-home-row-sweep] {
+    animation: home-working-sweep 2.6s infinite;
+  }
+}
+
+/*
+ * The open thread's mark. A child box, not a ring on the row: a ring is a box-shadow, and themes
+ * restyle the open row's own shadow and background, which wiped an outline drawn on the row.
+ */
+[data-home-row-open] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 2px solid color-mix(in srgb, var(--contrast-sidebar-foreground) 95%, transparent);
+  box-shadow: inset 0 0 12px color-mix(in srgb, var(--contrast-sidebar-foreground) 30%, transparent);
+}
+
+/* A collapsed group that holds the open thread: quieter, so the thread's own row leads. */
+[data-home-row-open="group"] {
+  border: 1px solid color-mix(in srgb, var(--contrast-sidebar-foreground) 50%, transparent);
+  box-shadow: none;
+}

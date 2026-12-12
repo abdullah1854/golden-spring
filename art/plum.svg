@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 286 120">
+  <defs>
+    <g id="plum">
+      <path id="petal" d="M0 0C-3-1-11-9-7-14Q-4-18 0-16Q5-19 8-14C11-9 4-1 0 0"/>
+      <use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(144)"/>
+      <use href="#petal" transform="rotate(216)"/><use href="#petal" transform="rotate(288)"/>
+      <g fill="#f5bd61">
+        <path d="M0-9 .9-1.8 8-5 2-.5 9 3 1.5 1.1 4 9 0 2-4 9-1.5 1-9 4-2-.5-8-5-.7-2Z"/>
+        <circle r="2.6"/><circle cy="-9" r="1.1"/><circle cx="-8" cy="-5" r="1"/><circle cx="8" cy="-5" r="1"/>
+        <circle cx="9" cy="3" r="1"/><circle cx="4" cy="9" r="1"/><circle cx="-9" cy="4" r="1"/><circle cx="-4" cy="9" r="1"/>
+      </g>
+    </g>
+  </defs>
+  <g fill="#b58436">
+    <path d="M286 0 248 18 209 19 169 46 132 50 101 78 69 85 42 106 67 82 99 74 128 47 166 42 204 14 243 12 267 0ZM203 18 195 41 173 69 190 39 195 22ZM151 48 125 77 96 90 125 74 145 48ZM193 23 166 22 149 15 171 20 197 20ZM106 70 83 67 69 53 88 65 111 67Z"/>
+    <path d="M245 15 231 52 212 72 195 79 213 69 227 51 238 18M72 82 44 82 11 95 45 80 80 79M142 48 122 43 101 25 123 41 154 44Z"/>
+    <path d="M237 22q14-1 21 7-13 2-21-7m-57 13q0-9 5-13 3 8-5 13M93 75q-11 2-16-2 7-1 16 2M130 72q4 7-5 13 0-8 5-13M169 66q-6-1-6-10 6 3 6 10M68 82q8 1 7 9-8-4-7-9"/>
+  </g>
+  <g fill="#b52a25">
+    <use href="#plum" transform="translate(202 18) rotate(30) scale(.97)"/>
+    <use href="#plum" transform="translate(182 58) rotate(-8) scale(.66)"/>
+    <use href="#plum" transform="translate(112 63) rotate(14) scale(.74)"/>
+    <use href="#plum" transform="translate(55 85) rotate(-20) scale(.48)"/>
+    <use href="#plum" transform="translate(238 38) scale(.58)"/>
+    <use href="#plum" transform="translate(150 17) scale(.42)"/>
+    <use href="#plum" transform="translate(77 56) scale(.35)"/>
+  </g>
+  <g fill="#de6654">
+    <use href="#plum" transform="translate(167 40) scale(.52)"/>
+    <use href="#plum" transform="translate(136 54) scale(.42)"/>
+    <use href="#plum" transform="translate(211 70) scale(.51)"/>
+    <use href="#plum" transform="translate(93 88) scale(.4)"/>
+    <use href="#plum" transform="translate(24 90) scale(.34)"/>
+    <path d="M30 111q5-7 9-4-1 5-9 4M147 85q-6-6-2-9 6 1 2 9M197 98q7-2 7 3-5 3-7-3M264 51q1-6 5-5 2 4-5 5"/>
+  </g>
+</svg>
