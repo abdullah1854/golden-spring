@@ -4,14 +4,17 @@ import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture } from "../../test-fixtures";
-import { buildThreadActionMenuItems, type ThreadActionMenuState } from "../threadActionMenu.logic";
+import {
+  buildSidebarThreadMenuItems,
+  buildThreadActionMenuItems,
+  type ThreadActionMenuState,
+} from "../threadActionMenu.logic";
 import { HOME_BRIEF_TAG, hasHomeBriefTag, setThreadTag, threadTagCommand } from "./homeTags";
 import { homeTagMenuState } from "./ongoingMenu";
 
 const baseState: ThreadActionMenuState = {
   canOperate: true,
   branch: null,
-  projectFilter: null,
   isPinned: false,
   isOngoing: false,
   isHomeBrief: false,
@@ -65,6 +68,22 @@ describe("Home brief thread menu item", () => {
     ).toBe(false);
     expect(briefItem({ canOperate: false })?.disabled).toBe(true);
     expect(briefItem({ canOperate: false, canTriage: true })?.disabled).toBe(true);
+  });
+
+  it("keeps Home actions in the separate sidebar menu and locks them for read-only access", () => {
+    for (const canOperate of [true, false]) {
+      const menu = buildSidebarThreadMenuItems({
+        ...baseState,
+        canOperate,
+        canTriage: true,
+        confirmsDelete: true,
+      });
+      for (const id of ["toggle-ongoing", "toggle-home-brief"]) {
+        const item = menu.find((entry) => entry.id === id);
+        expect(item).toBeDefined();
+        expect(Boolean(item?.disabled)).toBe(!canOperate);
+      }
+    }
   });
 
   it("reads both tags for the menu", () => {

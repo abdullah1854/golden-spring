@@ -1,0 +1,16 @@
+/* A solid reading surface also keeps the underlying chat from showing through the popover. */
+[data-thread-details-panel] [data-thread-summary] {
+  background: var(--gs-paper, var(--card));
+  border-color: var(--gs-line, var(--border));
+  box-shadow: var(--gs-shadow, none);
+}
+[data-thread-details-panel="popover"] [data-thread-summary] {
+  background-color: var(--gs-paper, var(--background));
+}
+[data-thread-summary] [data-brief-result] {
+  user-select: text;
+}
+[data-thread-summary] [data-brief-result] p,
+[data-thread-summary] [data-brief-result] li {
+  overflow-wrap: anywhere;
+}

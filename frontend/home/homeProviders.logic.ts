@@ -18,6 +18,7 @@ import {
   resolveThreadHttpQuotas,
 } from "../chat/ThreadDetailsUsage.logic";
 import { getProviderStatusKey, type ProviderStatusKey } from "../settings/providerStatus";
+import { quotaForecast, type QuotaForecast } from "./quotaForecast";
 
 /** Bars per entry, so a provider with many windows still takes one line. */
 export const STRIP_WINDOW_LIMIT = 2;
@@ -31,6 +32,7 @@ export interface StripWindow {
   /** Percent left, as the Usage page and the thread details card round it. */
   readonly left: number;
   readonly resetsAt: string | null;
+  readonly forecast?: QuotaForecast;
 }
 
 export interface StripEntry {
@@ -104,7 +106,12 @@ export function providerStripWindows(
     ];
   }
   if (limitsNotice(resolved.limits) !== null) return quotas;
-  return [...resolved.limits.windows.map((window) => fromWindow(window)), ...quotas];
+  const direct = resolved.limits.windows.map((window) => {
+    const base = fromWindow(window);
+    const forecast = quotaForecast(window, resolved.limits.checkedAt, now);
+    return forecast ? { ...base, forecast } : base;
+  });
+  return [...direct, ...quotas];
 }
 
 /**

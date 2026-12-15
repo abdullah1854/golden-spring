@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -41,6 +42,7 @@ import {
   rankProvidersByMetric,
 } from "../usage/usageProviders";
 import {
+  buildHeatmapCells,
   formatHeatmapDate,
   formatHeatmapMonth,
   HEATMAP_MAX_WEEKS,
@@ -54,7 +56,8 @@ import {
   buildUsageHeatmap,
   computeUsageSummaryStats,
   findNearestActiveDay,
-  formatUsageMonthYear,
+  firstUsageHistoryDay,
+  formatUsagePeriod,
   HOME_USAGE_RANGES,
   mergeUsageForDay,
   mergeUsageSlice,
@@ -62,7 +65,7 @@ import {
   stepUsageDay,
   threadsActiveOnDay,
   usageCacheHitRate,
-  weeksForUsageRange,
+  usagePeriod,
   type DayActiveThread,
   type HomeUsageMetric,
   type HomeUsageRange,
@@ -106,13 +109,18 @@ function executiveTokenSegments(merged: MergedUsage) {
   }));
 }
 
-function readClockWindow() {
-  const { untilDay, timeZone } = makeWindow(1);
-  return {
-    today: untilDay,
-    timeZone,
-    usageWindow: heatmapWindow(untilDay, timeZone, HEATMAP_MAX_WEEKS),
-  };
+function useHistoryWindow() {
+  const nowMinute = useNowMinute();
+  const { untilDay, timeZone } = makeWindow(1, new Date(`${nowMinute}:00Z`));
+  // useUsage compares inputs by identity. Keep the same query through range changes and
+  // minute ticks, but advance Today when the local date changes, including after sleep.
+  const [previous, setPrevious] = useState(() =>
+    heatmapWindow(untilDay, timeZone, HEATMAP_MAX_WEEKS),
+  );
+  if (previous.untilDay === untilDay && previous.timeZone === timeZone) return previous;
+  const next = heatmapWindow(untilDay, timeZone, HEATMAP_MAX_WEEKS);
+  setPrevious(next);
+  return next;
 }
 
 function readHiddenProviders(): ReadonlySet<UsageProviderKind> {
@@ -156,7 +164,7 @@ export function HomeUsagePage({
   readonly threads: readonly EnvironmentThreadShell[];
   readonly projects: readonly Project[];
 }) {
-  const [clock, setClock] = useState(readClockWindow);
+  const historyWindow = useHistoryWindow();
   const [hiddenProviders] = useState(readHiddenProviders);
   const [range, setRange] = useState<HomeUsageRange>("1y");
   const [metric, setMetric] = useState<HomeUsageMetric>("tokens");
@@ -164,7 +172,7 @@ export function HomeUsagePage({
   const [refreshing, setRefreshing] = useState(false);
 
   const { environments, isPending, shown, refresh } = useUsage(
-    clock.usageWindow,
+    historyWindow,
     null,
     hiddenProviders,
   );
@@ -172,22 +180,14 @@ export function HomeUsagePage({
 
   const handleRefresh = () => {
     setRefreshing(true);
-    const nextClock = readClockWindow();
-    const targetWindow =
-      nextClock.today !== clock.today || nextClock.timeZone !== clock.timeZone
-        ? nextClock.usageWindow
-        : clock.usageWindow;
-    if (targetWindow !== clock.usageWindow) {
-      setClock(nextClock);
-    }
-    void refresh(targetWindow).finally(() => {
+    void refresh(historyWindow).finally(() => {
       setRefreshing(false);
     });
   };
 
   return (
     <HomeUsageContent
-      today={clock.today}
+      today={historyWindow.untilDay}
       environments={activeEnvironments}
       isPending={isPending}
       refreshing={refreshing}
@@ -243,52 +243,59 @@ export function HomeUsageContent({
   const locale = useLocale();
   const [showAllPeriodModels, setShowAllPeriodModels] = useState(false);
 
-  const weeks = weeksForUsageRange(range);
-  const skeletonHeatmap = buildUsageHeatmap({ today, weeks, daily: [], metric });
-  const firstDay = skeletonHeatmap.cells[0]?.day ?? today;
+  const period = usagePeriod(range, today, requestedDay);
+  const singleDay = range === "1d";
+  // In 1D the navigation and provider pills span the loaded history. The only card
+  // rendered is dayDetail, which is always merged from just the selected calendar day.
+  const { sinceDay, untilDay } = singleDay
+    ? { sinceDay: firstUsageHistoryDay(today), untilDay: today }
+    : period;
+  const weeks = period.weeks;
 
-  // All providers active in the current range (unfiltered by provider) so filter pills stay stable.
-  const allProvidersMerged = mergeUsageSlice(environments, {
-    sinceDay: firstDay,
-    untilDay: today,
-    provider: null,
-  });
+  // Keep a selected provider visible even when the new range has no activity for it.
+  const allProvidersMerged = mergeUsageSlice(environments, { sinceDay, untilDay, provider: null });
+  const providers = providersWithUsage(allProvidersMerged.providers);
   const availableProviders = rankProvidersByMetric(
-    providersWithUsage(allProvidersMerged.providers),
+    selectedProvider !== null && !providers.includes(selectedProvider)
+      ? [...providers, selectedProvider]
+      : providers,
     allProvidersMerged.providers,
     metric,
   );
-  const effectiveProvider =
-    selectedProvider !== null && availableProviders.includes(selectedProvider)
-      ? selectedProvider
-      : null;
 
   const periodMerged =
-    effectiveProvider === null
+    selectedProvider === null
       ? allProvidersMerged
-      : mergeUsageSlice(environments, {
-          sinceDay: firstDay,
-          untilDay: today,
-          provider: effectiveProvider,
-        });
+      : mergeUsageSlice(environments, { sinceDay, untilDay, provider: selectedProvider });
 
-  const heatmap = buildUsageHeatmap({
-    today,
-    weeks,
-    daily: periodMerged.daily,
-    metric,
-  });
-  const stats = computeUsageSummaryStats(heatmap.cells, periodMerged, metric);
-  const monthly = buildMonthlySummary(heatmap.cells);
-  const resolvedDay = resolveSelectedUsageDay(heatmap.cells, requestedDay);
+  const heatmap =
+    weeks === null ? null : buildUsageHeatmap({ today, weeks, daily: periodMerged.daily, metric });
+  const cells =
+    heatmap?.cells ?? buildHeatmapCells({ sinceDay, untilDay, daily: periodMerged.daily });
+  const stats = computeUsageSummaryStats(cells, periodMerged, metric);
+  const monthly = heatmap === null ? [] : buildMonthlySummary(cells);
+  const resolvedDay = singleDay ? period.untilDay : resolveSelectedUsageDay(cells, requestedDay);
   const dayMerged =
-    resolvedDay === null ? null : mergeUsageForDay(environments, resolvedDay, effectiveProvider);
+    resolvedDay === null ? null : mergeUsageForDay(environments, resolvedDay, selectedProvider);
   const dayThreads =
     resolvedDay === null ? [] : threadsActiveOnDay({ threads, projects, day: resolvedDay });
 
   const answeredEnvironments = environments.filter((env) => env.summary !== null);
   const hasAnyUsage = allProvidersMerged.totalTokens > 0 || allProvidersMerged.costUsd > 0;
-  const dateSpanLabel = `${formatUsageMonthYear(firstDay, locale)} – ${formatUsageMonthYear(today, locale)}`;
+  const dateSpanLabel = formatUsagePeriod(period, locale);
+  const dayDetail =
+    resolvedDay !== null && dayMerged !== null ? (
+      <DayDetailCard
+        day={resolvedDay}
+        today={today}
+        peakDay={singleDay ? null : (stats.peakDay?.day ?? null)}
+        cells={cells}
+        merged={dayMerged}
+        metric={metric}
+        threads={dayThreads}
+        onSelectDay={(day) => onSelectDay(singleDay && day === today ? undefined : day)}
+      />
+    ) : null;
 
   return (
     <div data-home-usage className="mx-auto max-w-7xl px-5 pt-7 pb-12 @md:px-8 @4xl:px-12">
@@ -323,7 +330,10 @@ export function HomeUsageContent({
                 key={option.value}
                 type="button"
                 aria-pressed={range === option.value}
-                onClick={() => onRangeChange(option.value)}
+                onClick={() => {
+                  if (option.value === "1d" && requestedDay !== undefined) onSelectDay(undefined);
+                  onRangeChange(option.value);
+                }}
                 className={cn(
                   "cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                   range === option.value
@@ -365,29 +375,31 @@ export function HomeUsageContent({
             ))}
           </div>
 
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={refreshing}
-            onClick={onRefresh}
-            aria-label={gt`Refresh usage`}
-          >
-            <RefreshIcon refreshing={refreshing} />
-            <T>Refresh</T>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={refreshing}
+              onClick={onRefresh}
+              aria-label={gt`Refresh usage`}
+            >
+              <RefreshIcon refreshing={refreshing} />
+              <T>Refresh</T>
+            </Button>
 
-          <Link
-            to="/usage"
-            className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <T>Limits &amp; pricing</T>
-            <ArrowUpRightIcon className="size-3.5" aria-hidden />
-          </Link>
+            <Link
+              to="/usage"
+              className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <T>Limits &amp; pricing</T>
+              <ArrowUpRightIcon className="size-3.5" aria-hidden />
+            </Link>
+          </div>
         </div>
       </header>
 
       {/* Provider Filter Pills */}
-      {availableProviders.length > 1 ? (
+      {availableProviders.length > 1 || selectedProvider !== null ? (
         <div
           role="group"
           aria-label={gt`Filter by provider`}
@@ -395,15 +407,15 @@ export function HomeUsageContent({
         >
           <Button
             size="sm-pill"
-            variant={effectiveProvider === null ? "default" : "outline"}
-            aria-pressed={effectiveProvider === null}
+            variant={selectedProvider === null ? "default" : "outline"}
+            aria-pressed={selectedProvider === null}
             onClick={() => onProviderChange(null)}
           >
             <T>All providers</T>
           </Button>
           {availableProviders.map((provider) => {
             const meta = PROVIDER_PRESENTATION[provider];
-            const active = effectiveProvider === provider;
+            const active = selectedProvider === provider;
             return (
               <Button
                 key={provider}
@@ -426,6 +438,8 @@ export function HomeUsageContent({
 
       {isPending ? (
         <UsageSkeleton />
+      ) : singleDay ? (
+        dayDetail
       ) : !hasAnyUsage ? (
         <div className={cn(CARD_CLASS, "flex flex-col items-start gap-3 py-10")}>
           <p className="text-base font-medium">
@@ -537,27 +551,22 @@ export function HomeUsageContent({
             )}
           </section>
 
-          {/* Interactive Activity Heatmap */}
-          <UsageHeatmapCard
-            heatmap={heatmap}
-            metric={metric}
-            selectedDay={resolvedDay}
-            onSelectDay={onSelectDay}
-          />
-
-          {/* Selected Day Drilldown */}
-          {resolvedDay !== null && dayMerged !== null ? (
-            <DayDetailCard
-              day={resolvedDay}
-              today={today}
-              peakDay={stats.peakDay?.day ?? null}
-              cells={heatmap.cells}
-              merged={dayMerged}
+          {heatmap !== null ? (
+            <UsageHeatmapCard
+              heatmap={heatmap}
               metric={metric}
-              threads={dayThreads}
+              selectedDay={resolvedDay}
               onSelectDay={onSelectDay}
             />
-          ) : null}
+          ) : (
+            <DailyUsageChart
+              cells={cells}
+              metric={metric}
+              selectedDay={resolvedDay}
+              onSelectDay={onSelectDay}
+            />
+          )}
+          {dayDetail}
 
           {/* Monthly Trend */}
           {monthly.length > 1 ? <MonthlyTrendCard months={monthly} metric={metric} /> : null}
@@ -598,6 +607,135 @@ function KpiCard({
       <div className="text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
       <p className="truncate text-xs text-muted-foreground tabular-nums">{subline}</p>
     </div>
+  );
+}
+
+function DailyUsageChart({
+  cells,
+  metric,
+  selectedDay,
+  onSelectDay,
+}: {
+  readonly cells: readonly HeatmapCell[];
+  readonly metric: HomeUsageMetric;
+  readonly selectedDay: string | null;
+  readonly onSelectDay: (day: string) => void;
+}) {
+  const gt = useGT();
+  const locale = useLocale();
+  const [hoveredDay, setHoveredDay] = useState<string | null>(null);
+  const week = cells.length === 7;
+  const values = cells.map((cell) => (metric === "cost" ? cell.costUsd : cell.totalTokens));
+  const maximum = Math.max(...values, 0);
+  const current =
+    cells.find((cell) => cell.day === hoveredDay) ?? cells.find((cell) => cell.day === selectedDay);
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
+
+  return (
+    <section data-usage-heatmap className={CARD_CLASS}>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="text-lg font-semibold tracking-tight">
+          <T>Activity</T>
+        </h2>
+        {current !== undefined ? (
+          <div className="text-xs text-muted-foreground tabular-nums">
+            {formatHeatmapDate(current.day, locale)}
+            {" · "}
+            <span className="font-medium text-foreground">
+              {metric === "cost"
+                ? formatUsd(current.costUsd, locale)
+                : gt`${{ tokens: formatTokens(current.totalTokens, locale) }} tokens`}
+            </span>
+          </div>
+        ) : null}
+      </div>
+      <div
+        role="radiogroup"
+        aria-label={gt`Daily AI usage`}
+        className="grid grid-flow-col auto-cols-fr"
+        onPointerLeave={() => setHoveredDay(null)}
+      >
+        {cells.map((cell, index) => {
+          const selected = cell.day === selectedDay;
+          const date = formatHeatmapDate(cell.day, locale);
+          const label = gt`${{ date }}: ${{ tokens: formatTokens(cell.totalTokens, locale) }} tokens, ${{ cost: formatUsd(cell.costUsd, locale) }}`;
+          const value = values[index]!;
+          const dayNumber = Number(cell.day.slice(-2));
+          const tick =
+            index === 0 ||
+            index === cells.length - 1 ||
+            (index % 7 === 0 && index < cells.length - 3);
+          return (
+            <button
+              key={cell.day}
+              type="button"
+              data-heatmap-day={cell.day}
+              role="radio"
+              aria-checked={selected}
+              aria-label={label}
+              tabIndex={selected ? 0 : -1}
+              className={cn(
+                "group flex min-w-0 cursor-pointer flex-col items-center rounded-md py-2 text-2xs text-muted-foreground tabular-nums hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring",
+                selected && "bg-primary/10 font-semibold text-foreground",
+              )}
+              onPointerEnter={() => setHoveredDay(cell.day)}
+              onClick={() => onSelectDay(cell.day)}
+              onKeyDown={(event) => {
+                // This chart runs horizontally, one day per column.
+                const key =
+                  event.key === "ArrowLeft"
+                    ? "ArrowUp"
+                    : event.key === "ArrowRight"
+                      ? "ArrowDown"
+                      : event.key;
+                const target = moveHeatmapIndex(index, key, cells.length);
+                if (target === null) return;
+                event.preventDefault();
+                setHoveredDay(null);
+                const next = cells[target]!;
+                event.currentTarget.parentElement
+                  ?.querySelector<HTMLButtonElement>(`[data-heatmap-day="${next.day}"]`)
+                  ?.focus();
+                onSelectDay(next.day);
+              }}
+            >
+              {week ? (
+                <span className="mb-1 hidden text-xs font-medium @2xl:block">
+                  {formatMetricValue(cell.totalTokens, cell.costUsd, metric, locale)}
+                </span>
+              ) : null}
+              <span
+                aria-hidden
+                className="flex h-24 w-full items-end justify-center border-b border-border"
+              >
+                <span
+                  className={cn(
+                    "w-3/5 rounded-t-sm group-hover:brightness-110",
+                    week ? "max-w-12" : "max-w-5",
+                    selected ? "bg-primary" : value > 0 ? "bg-success" : "bg-foreground/20",
+                  )}
+                  style={{
+                    height: maximum > 0 ? `${(value / maximum) * 100}%` : "0%",
+                    minHeight: value > 0 ? 2 : 0,
+                  }}
+                />
+              </span>
+              {week ? (
+                <span className="mt-2 flex flex-col items-center gap-x-1 @2xl:flex-row">
+                  <span>{weekday.format(Date.parse(cell.day))}</span>
+                  <span className="hidden @2xl:inline">{formatDayShort(cell.day, locale)}</span>
+                  <span className="@2xl:hidden">{dayNumber}</span>
+                </span>
+              ) : (
+                <span className={cn("mt-2", !tick && !selected && "invisible @4xl:visible")}>
+                  {dayNumber}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -916,7 +1054,7 @@ function DayDetailCard({
             </span>
           ) : null}
           {day === peakDay ? (
-            <span className="rounded-full bg-success/15 px-2 py-0.5 text-2xs font-medium text-success">
+            <span className="rounded-full bg-success/10 px-2 py-0.5 text-2xs font-medium text-foreground">
               <T>Peak day</T>
             </span>
           ) : null}

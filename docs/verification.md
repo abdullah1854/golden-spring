@@ -1,5 +1,22 @@
 # Golden Spring verification
 
+## v1.1.0
+
+Tested on macOS with Apple silicon and the [pinned upstream source](https://github.com/pingdotgg/t3code/tree/39f58555b65ffd01b9ab11624d13bf430a8c7887). The theme and frontend are independent.
+
+| Check | Result |
+| --- | --- |
+| Theme | 61 color roles in two appearances, seven motifs and 63,652 CSS characters. A fresh CLI profile imported the exact file. |
+| Frontend | Both builds fetched the pinned tag, applied the patch and compiled from source. The web and helper typechecks passed. The standard JavaScript bundle contained no summary endpoint. |
+| Unit tests | 1,993 passed across 26 files, including all eight usage source kinds with fictional buckets. |
+| Browser suite | 115 passed across 33 files. Separate scenarios covered running timers, pending input, project focus, drafts, usage ranges, quota projections, summary generation and paged history. |
+| Local helper | Tests covered authenticated requests, replay rejection, incorrect pairing, invalid responses, cancellation and long-thread synthesis. Two opt-in builds in a fresh user directory reused one owner-only key. |
+| Public images | Ten PNGs use sample data. The release checks include OCR, PNG metadata and source review. |
+
+The browser summary scenarios use a simulated model. A separate check exercised the encrypted client and foreground helper with a simulated ACP process. They verify the interface and request handling without sending a real conversation. Availability of the external model depends on the user's own CLI and account. Native mobile, Windows, Linux and unpinned desktop versions are outside this release's test coverage.
+
+Run `node --test frontend/summary/security.test.ts` to check the helper with an ephemeral key. No T3 settings, accounts or personal threads are needed.
+
 ## v1.0.1 · Ongoing threads
 
 Tested the public theme on the pinned frontend with grouped rows and ungrouped cards in light and dark mode. The idle Ongoing fill changed from 6% green to transparent, matching an ordinary row. The green edge and bookmark remain visible. Hover, selection, the red open-thread highlight and the blue working sweep kept their separate styling.

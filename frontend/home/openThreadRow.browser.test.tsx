@@ -1,3 +1,10 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -8,28 +15,19 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import appCss from "../../index.css?inline";
 
 import { render } from "../../../test/render";
-import { useHandleNewThread } from "../../hooks/useHandleNewThread";
+import { RegistryContext } from "@effect/atom-react";
 import { __setClientSettingsForTests, getClientSettings } from "../../hooks/useSettings";
-import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
-import { useProjects, useQuietThreadShells } from "../../state/entities";
+import { homeTestRegistry } from "./homeTestRegistry";
 import { makeThreadFixture } from "../../test-fixtures";
 import { applyThemeCss } from "../../themeCss";
 import type { Project } from "../../types";
 import Sidebar from "../Sidebar";
 import { SidebarProvider } from "../ui/sidebar";
-
-vi.mock("../../state/entities", { spy: true });
-vi.mock("../../hooks/useHandleNewThread", { spy: true });
-vi.mock("../../hooks/useThreadRouteTarget", { spy: true });
-vi.mock("../sidebar/SidebarChrome", () => ({
-  SidebarChromeHeader: () => null,
-  SidebarChromeFooter: () => null,
-}));
 
 const environmentId = EnvironmentId.make("local");
 const web: Project = {
@@ -93,27 +91,35 @@ const headingOf = (groupId: string) => {
 };
 const COLLAPSED_GROUPS_KEY = "t3code:sidebar:collapsed-groups";
 
-async function renderSidebar(threads: EnvironmentThreadShell[], opened: EnvironmentThreadShell) {
-  const routeThreadRef = scopeThreadRef(opened.environmentId, opened.id);
-  vi.mocked(useProjects).mockReturnValue([web]);
-  vi.mocked(useQuietThreadShells).mockReturnValue(threads);
-  vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: routeThreadRef });
-  vi.mocked(useHandleNewThread).mockReturnValue({
-    activeDraftThread: null,
-    activeThread: null,
-    defaultProjectRef: null,
-    defaultProjectFallbackReady: true,
-    handleNewThread: vi.fn(),
-    routeDraftId: null,
-    routeThreadRef,
+async function renderSidebar(
+  stack: DisposableStack,
+  threads: EnvironmentThreadShell[],
+  opened: EnvironmentThreadShell,
+) {
+  const root = createRootRoute();
+  const registry = homeTestRegistry(stack, web, threads);
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: "/$environmentId/$threadId",
+    component: () => (
+      <RegistryContext.Provider value={registry}>
+        <SidebarProvider>
+          <div className="flex h-[420px] w-72 min-w-0 flex-col overflow-hidden">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </div>
+        </SidebarProvider>
+      </RegistryContext.Provider>
+    ),
   });
-  return render(
-    <SidebarProvider>
-      <div className="flex h-[420px] w-72 min-w-0 flex-col overflow-hidden">
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </div>
-    </SidebarProvider>,
-  );
+  const router = createRouter({
+    routeTree: root.addChildren([route]),
+    history: createMemoryHistory({
+      initialEntries: ["/" + opened.environmentId + "/" + opened.id],
+    }),
+    disableGlobalCatchBoundary: true,
+  });
+  // Use actual route params so the sidebar decides which thread is open.
+  return render(<RouterProvider router={router} />, { router: false });
 }
 
 describe("The open thread's row among running rows", () => {
@@ -122,7 +128,7 @@ describe("The open thread's row among running rows", () => {
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
-    await using screen = await renderSidebar([open, elsewhere], open);
+    await using screen = await renderSidebar(stack, [open, elsewhere], open);
     await expect.element(screen.getByText("elsewhere").first()).toBeInTheDocument();
 
     const openRow = rowOf(open);
@@ -153,7 +159,7 @@ describe("The open row's outline under a theme that restyles the open row", () =
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
     applyThemeCss("[data-thread-item] [aria-current=page]{background:none;box-shadow:none}");
     stack.defer(() => applyThemeCss(undefined));
-    await using screen = await renderSidebar([open, elsewhere], open);
+    await using screen = await renderSidebar(stack, [open, elsewhere], open);
     await expect.element(screen.getByText("elsewhere").first()).toBeInTheDocument();
 
     const row = rowOf(open);
@@ -184,7 +190,7 @@ describe("The heading of the group that holds the open thread", () => {
         : window.localStorage.setItem(COLLAPSED_GROUPS_KEY, previous),
     );
     window.localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify(collapsedGroups));
-    await using screen = await renderSidebar([...here, ...away], here[0]!);
+    await using screen = await renderSidebar(stack, [...here, ...away], here[0]!);
     await expect.element(screen.getByText("here-open").first()).toBeInTheDocument();
     return {
       here: openMark(headingOf("here")),

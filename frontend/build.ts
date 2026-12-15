@@ -1,8 +1,10 @@
 /**
  * Build the optional frontend from an exact, published upstream revision.
- * No desktop settings, conversations or credentials are read by this script.
+ * No T3 settings, conversations or provider credentials are read by this script.
+ * Only --summaries creates a machine-local key and a private output folder.
  * Review the patch and upstream dependency install scripts before running it.
  */
+import { pairBuild, preparePrivateOutput } from "./summary/installation.ts";
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
@@ -19,9 +21,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const upstream = "https://github.com/pingdotgg/t3code.git";
-const tag = "v0.1.16-nightly.20261210.6030";
-const revision = "55b977f806d2c55731f7b7b85b34e3b2659b7580";
+const tag = "v0.1.17-nightly.20261213.6171";
+const revision = "39f58555b65ffd01b9ab11624d13bf430a8c7887";
 const here = import.meta.dirname;
+const withSummaries = process.argv.length === 3 && process.argv[2] === "--summaries";
+if (process.argv.length !== 2 && !withSummaries)
+  throw new Error("Usage: node frontend/build.ts [--summaries]");
+if (withSummaries && process.platform !== "darwin")
+  throw new Error("Optional thread summaries require macOS.");
 const outputRoot = resolve(here, "..", "builds");
 const patch = join(here, "changes.patch");
 const source = join(here, "home");
@@ -38,6 +45,9 @@ for (const [key, value] of Object.entries(process.env)) {
 }
 env.GIT_TERMINAL_PROMPT = "0";
 env.T3CODE_WEB_SOURCEMAP = "0";
+env.APP_VERSION = tag.slice(1);
+env.VITE_RELEASE_CHANNEL = "nightly";
+env.VITE_GOLDEN_SPRING_SUMMARIES = withSummaries ? "1" : "0";
 const run = (cwd: string, program: string, args: string[]) => {
   execFileSync(program, args, { cwd, env, stdio: "inherit", windowsHide: true });
 };
@@ -46,7 +56,6 @@ function assertFile(rel: string) {
   if (!lstatSync(file).isFile()) throw new Error("Expected a regular file at " + rel);
   return file;
 }
-if (process.argv.length !== 2) throw new Error("Usage: node frontend/build.ts");
 if (!lstatSync(source).isDirectory() || !lstatSync(join(here, "identity")).isDirectory())
   throw new Error("Missing frontend source");
 assertFile("changes.patch");
@@ -111,11 +120,16 @@ try {
     )
   )
     throw new Error("Unexpected source maps or upstream brand assets in output");
-  if (!existsSync(outputRoot)) mkdirSync(outputRoot);
-  const output = mkdtempSync(join(outputRoot, tag + "-"));
+  if (!withSummaries && !existsSync(outputRoot)) mkdirSync(outputRoot);
+  const output = mkdtempSync(join(withSummaries ? preparePrivateOutput() : outputRoot, tag + "-"));
   cpSync(dist, output, { recursive: true, errorOnExist: true, force: false });
   copyFileSync(assertFile("LICENSE.upstream"), join(output, "LICENSE.upstream"));
   copyFileSync(join(here, "..", "LICENSE"), join(output, "LICENSE.golden-spring"));
+  if (withSummaries) {
+    pairBuild(output);
+    console.log("Private build with a local key. Never share it or serve it over HTTP.");
+    console.log("To enable generation run node frontend/summary/start.ts in another terminal.");
+  }
   console.log("\nBuilt Golden Spring. Keep this folder while it is in use.\n" + output);
   console.log(
     "In the desktop app choose View → Use Custom Frontend… and select that folder if you trust its contents.",

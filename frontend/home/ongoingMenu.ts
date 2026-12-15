@@ -22,7 +22,9 @@ export function homeTagMenuState(thread: TaggedThread) {
  * not, so both of its items are offered either way.
  */
 export function buildHomeTagMenuItems(
-  state: Pick<ThreadActionMenuState, "isOngoing" | "isHomeBrief" | "isSettled" | "supports">,
+  state: Pick<ThreadActionMenuState, "isOngoing" | "isHomeBrief" | "isSettled"> & {
+    readonly supports: Pick<ThreadActionMenuState["supports"], "pinning">;
+  },
   resolve: MessageResolver,
 ): ReadonlyArray<ContextMenuItem<HomeTagMenuId>> {
   // The server config gates pinning too: it says the environment is connected and answering.

@@ -7,23 +7,16 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import { render } from "../../../test/render";
-import { useHandleNewThread } from "../../hooks/useHandleNewThread";
+import { RegistryContext } from "@effect/atom-react";
 import { __setClientSettingsForTests, getClientSettings } from "../../hooks/useSettings";
-import { useProjects, useQuietThreadShells } from "../../state/entities";
+import { homeTestRegistry } from "./homeTestRegistry";
 import { makeThreadFixture } from "../../test-fixtures";
 import type { Project } from "../../types";
 import Sidebar from "../Sidebar";
 import { SidebarProvider } from "../ui/sidebar";
-
-vi.mock("../../state/entities", { spy: true });
-vi.mock("../../hooks/useHandleNewThread", { spy: true });
-vi.mock("../sidebar/SidebarChrome", () => ({
-  SidebarChromeHeader: () => null,
-  SidebarChromeFooter: () => null,
-}));
 
 const environmentId = EnvironmentId.make("local");
 const web: Project = {
@@ -74,21 +67,13 @@ async function listedActiveOrder(workingShelfEnabled: boolean) {
     ...DEFAULT_CLIENT_SETTINGS,
     sidebarWorkingShelfEnabled: workingShelfEnabled,
   });
-  vi.mocked(useProjects).mockReturnValue([web]);
-  vi.mocked(useQuietThreadShells).mockReturnValue([fresh, unseen]);
-  vi.mocked(useHandleNewThread).mockReturnValue({
-    activeDraftThread: null,
-    activeThread: null,
-    defaultProjectRef: null,
-    defaultProjectFallbackReady: true,
-    handleNewThread: vi.fn(),
-    routeDraftId: null,
-    routeThreadRef: null,
-  });
+  const registry = homeTestRegistry(stack, web, [fresh, unseen]);
   await using screen = await render(
-    <SidebarProvider>
-      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-    </SidebarProvider>,
+    <RegistryContext.Provider value={registry}>
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>
+    </RegistryContext.Provider>,
   );
   await expect.element(screen.getByText("unseen").first()).toBeInTheDocument();
   return [...document.querySelectorAll<HTMLElement>("li[data-thread-item]")].map(

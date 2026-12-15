@@ -239,29 +239,29 @@ describe("listGroupsWorkingFirst", () => {
   });
 });
 
-// The Active section as the sidebar lists it: heading, then the group's working threads first.
-const { activeThreads: listed, reorderedGroups } = listGroupsWorkingFirst(
+// Pinned still allows loose rows above and below a group. Active always lists groups first.
+const { pinnedThreads: listed, reorderedGroups } = listGroupsWorkingFirst(
   {
-    pinnedThreads: [],
-    activeThreads: listedAsSaved.slice(0, 7).concat(row("u2")),
+    activeThreads: [],
+    pinnedThreads: listedAsSaved.slice(0, 7).concat(row("u2")),
     isWorking: running,
   },
   true,
 );
 const items: SidebarListItem[] = [
   { kind: "marker", marker: "pinned-header" },
-  { kind: "marker", marker: "pinned-divider" },
-  { kind: "marker", marker: "active-placeholder" },
   ...listed.flatMap((thread): SidebarListItem[] => {
-    const item = { kind: "thread", key: key(thread.id), section: "active" } as const;
+    const item = { kind: "thread", key: key(thread.id), section: "pinned" } as const;
     if (!thread.group) return [item];
     return [
       ...(thread.id === "g4"
-        ? [{ kind: "group", key: "group:active:G", section: "active", group: "G" } as const]
+        ? [{ kind: "group", key: "group:pinned:G", section: "pinned", group: "G" } as const]
         : []),
       { ...item, group: "G" },
     ];
   }),
+  { kind: "marker", marker: "pinned-divider" },
+  { kind: "marker", marker: "active-placeholder" },
   { kind: "marker", marker: "settled-header" },
   { kind: "marker", marker: "settled-placeholder" },
 ];
@@ -274,27 +274,27 @@ const keysById = new Map(
 
 describe("keepSavedGroupOrder", () => {
   it("bounds a drop above a reordered group by the thread that holds its place", () => {
-    const target = resolveSidebarDropTarget(items, key("u2"), "group:active:G");
+    const target = resolveSidebarDropTarget(items, key("u2"), "group:pinned:G");
     expect(target?.bounds).toEqual({ before: key("u1"), after: key("g4") });
     const kept = keepSavedGroupOrder(target, key("u2"), reorderedGroups);
     expect(kept?.bounds).toEqual({ before: key("u1"), after: key("g1") });
     const plan = planSidebarThreadDrop({
       activeKey: key("u2"),
-      activeSection: "active",
+      activeSection: "pinned",
       target: kept!,
-      pinnedOrder: [],
-      pinnedKeysById: new Map(),
+      pinnedOrder: listed.map((thread) => key(thread.id)),
+      pinnedKeysById: keysById,
       reorderableKeys: new Set(keysById.keys()),
-      activeOrder: listed.map((thread) => key(thread.id)),
-      activeKeysById: keysById,
+      activeOrder: [],
+      activeKeysById: new Map(),
     });
     // Below g1's "d" the thread lists above the group, where it was dropped.
-    expect(plan).toMatchObject({ kind: "move-active", assignments: [{ orderKey: "c" }] });
+    expect(plan).toMatchObject({ kind: "reorder-pinned", assignments: [{ orderKey: "c" }] });
   });
 
   it("moves a reordered group with its threads' keys in saved order", () => {
     const target = keepSavedGroupOrder(
-      resolveSidebarDropTarget(items, "group:active:G", key("u2")),
+      resolveSidebarDropTarget(items, "group:pinned:G", key("u2")),
       null,
       reorderedGroups,
     );

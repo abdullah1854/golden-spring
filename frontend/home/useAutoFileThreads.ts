@@ -32,6 +32,7 @@ import {
 } from "./autoFileThreads.logic";
 import {
   appendThreadKeys,
+  autoFileSince,
   readAutoFiledThreadKeys,
   readAutoFileEnabled,
   refreshThreadKeys,
@@ -262,7 +263,8 @@ export function useAutoFileThreads(input: {
 
   // Called only from the effect and the drain below, never during render.
   const planNext = (): Plan | undefined => {
-    const createdAfterMs = Date.now() - AUTO_FILE_WINDOW_MS;
+    const now = Date.now();
+    const createdAfterMs = Math.max(now - AUTO_FILE_WINDOW_MS, autoFileSince(now));
     const stored = readAutoFiledThreadKeys();
     const handled = handledKeys(stored, failedThisSession);
     // A thread seen in a group and later found outside it was taken out by the owner.

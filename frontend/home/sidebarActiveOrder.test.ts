@@ -236,7 +236,7 @@ const heading = (id: string, section: "pinned" | "active"): SidebarListItem => (
   section,
   group: id,
 });
-// Pinned: group P and a pinned thread. Active: groups G and H around two ungrouped threads.
+// Pinned: group P and a pinned thread. Active: groups G and H precede the two ungrouped threads.
 const items: SidebarListItem[] = [
   { kind: "marker", marker: "pinned-header" },
   heading("P", "pinned"),
@@ -248,11 +248,11 @@ const items: SidebarListItem[] = [
   heading("G", "active"),
   row("g1", "active", "G"),
   row("g2", "active", "G"),
-  row("u1", "active"),
-  row("u2", "active"),
   heading("H", "active"),
   row("h1", "active", "H"),
   row("h2", "active", "H"),
+  row("u1", "active"),
+  row("u2", "active"),
   { kind: "marker", marker: "settled-header" },
   { kind: "marker", marker: "settled-placeholder" },
 ];
@@ -287,12 +287,17 @@ describe("guardActiveOrderDrop", () => {
   it("refuses a reorder within Active, of a thread or a group, while Active orders itself", () => {
     for (const [dragged, over] of [
       [key("u2"), key("u1")],
-      [key("u2"), "group:active:G"],
-      ["group:active:G", key("u2")],
+      ["group:active:G", "group:active:H"],
       [key("g2"), key("g1")],
     ] as const) {
       expect(drop(dragged, over).guarded, `${dragged} over ${over}`).toBeNull();
     }
+  });
+
+  it("refuses crossing the active group boundary even with automatic ordering off", () => {
+    expect(resolveSidebarDropTarget(items, key("u2"), "group:active:G")).toBeNull();
+    expect(resolveSidebarDropTarget(items, "group:active:G", key("u2"))).toBeNull();
+    expect(resolveSidebarDropTarget(items, key("p2"), key("g2"))).toBeNull();
   });
 
   it("lets a thread join, leave or change its group within Active, at Active's default place", () => {
@@ -310,7 +315,7 @@ describe("guardActiveOrderDrop", () => {
   it("drops a pinned thread or a pinned group's unpinned member into Active at its default place", () => {
     for (const [dragged, over] of [
       [key("pin"), key("u2")],
-      [key("p2"), key("g2")],
+      [key("p2"), key("h2")],
     ] as const) {
       const { target, guarded } = drop(dragged, over);
       expect(guarded).toEqual({ ...target, bounds: OPEN });

@@ -11,7 +11,10 @@ import type { MergedUsage } from "@t3tools/shared/usageMerge";
 import { mergeAnsweredUsage, type EnvironmentUsageStatus } from "../../state/usage";
 import type { Project } from "../../types";
 import {
+  addDays,
   buildActivityHeatmap,
+  firstHeatmapDay,
+  HEATMAP_MAX_WEEKS,
   heatmapLevel,
   heatmapThresholds,
   type ActivityHeatmap,
@@ -21,23 +24,52 @@ import {
 import { listedHomeThreads } from "./homeLists";
 import { threadSentAtMs } from "./homeRecap.logic";
 
-export type HomeUsageRange = "3m" | "6m" | "1y";
 export type HomeUsageMetric = "tokens" | "cost";
 
-export interface HomeUsageRangeOption {
-  readonly value: HomeUsageRange;
-  readonly label: string;
-  readonly weeks: number;
-}
-
-export const HOME_USAGE_RANGES: readonly HomeUsageRangeOption[] = [
+export const HOME_USAGE_RANGES = [
+  { value: "1d", label: "1D", days: 1 },
+  { value: "1w", label: "1W", days: 7 },
+  { value: "1m", label: "1M", days: 30 },
   { value: "3m", label: "3M", weeks: 13 },
   { value: "6m", label: "6M", weeks: 26 },
   { value: "1y", label: "1Y", weeks: 52 },
 ] as const;
 
-export function weeksForUsageRange(range: HomeUsageRange): number {
-  return HOME_USAGE_RANGES.find((option) => option.value === range)?.weeks ?? 52;
+export type HomeUsageRange = (typeof HOME_USAGE_RANGES)[number]["value"];
+
+/** The stepper can inspect any day in the existing query, including days without activity. */
+export function firstUsageHistoryDay(today: string): string {
+  return addDays(today, 1 - HEATMAP_MAX_WEEKS * 7);
+}
+
+/** Short windows are inclusive, independent of the weekday. Long windows follow the calendar grid. */
+export function usagePeriod(range: HomeUsageRange, today: string, requestedDay?: string) {
+  const option = HOME_USAGE_RANGES.find((item) => item.value === range)!;
+  if ("weeks" in option) {
+    return { sinceDay: firstHeatmapDay(today, option.weeks), untilDay: today, weeks: option.weeks };
+  }
+  const untilDay =
+    range === "1d" &&
+    requestedDay !== undefined &&
+    requestedDay <= today &&
+    requestedDay >= firstUsageHistoryDay(today) &&
+    localBoundsForIsoDay(requestedDay) !== null
+      ? requestedDay
+      : today;
+  return { sinceDay: addDays(untilDay, 1 - option.days), untilDay, weeks: null };
+}
+
+export function formatUsagePeriod(period: ReturnType<typeof usagePeriod>, locale?: string): string {
+  const { sinceDay, untilDay, weeks } = period;
+  if (weeks !== null) {
+    return `${formatUsageMonthYear(sinceDay, locale)} – ${formatUsageMonthYear(untilDay, locale)}`;
+  }
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).formatRange(Date.parse(sinceDay), Date.parse(untilDay));
 }
 
 export function isIsoUsageDay(value: unknown): value is string {

@@ -229,6 +229,33 @@
   background-color: var(--contrast-sidebar-row-hover);
 }
 
+/* The Now shelf uses one compact clock column. Keep elapsed time visible as titles shrink. */
+[data-now-shelf-duration] {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--gs-leaf);
+}
+[data-now-shelf-duration="waiting"] {
+  font-weight: 650;
+}
+[data-now-shelf-kind][aria-current="true"] [data-now-shelf-duration],
+[data-now-shelf-kind][aria-current="true"] ~ [data-now-focus-project] {
+  color: #ffefc7;
+}
+[data-draft-recents] [data-draft-checkout] {
+  font-variant-numeric: tabular-nums;
+}
+[data-thread-summary] [data-brief-result] li::marker {
+  color: var(--gs-burnished);
+}
+[data-thread-summary] [data-brief-result] p {
+  text-wrap: pretty;
+}
+[data-thread-summary] [role="alert"] {
+  border-inline-start: 2px solid var(--gs-gold);
+  padding-inline-start: 0.625rem;
+}
+
 /* T3's status rail and sweep keep their meaning. Only the current location gets a lantern. */
 [data-thread-item] [data-sidebar-row][aria-current="page"],
 [data-now-shelf-kind][aria-current="true"] {

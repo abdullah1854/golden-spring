@@ -6,6 +6,7 @@ import {
   type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
+import { quotaForecast } from "./quotaForecast";
 
 import {
   buildProviderStrip,
@@ -104,6 +105,69 @@ describe("buildProviderStrip", () => {
     expect(group!.entries[0]!.ready).toBe(false);
     expect(buildProviderStrip(presentations([["laptop", "Laptop", []]]), now)).toEqual([]);
     expect(buildProviderStrip(new Map(), now)).toEqual([]);
+  });
+});
+
+describe("quotaForecast", () => {
+  const minute = 60_000;
+  const report = {
+    usedPercent: 75,
+    resetsAt: new Date(now + 120 * minute).toISOString(),
+    windowDurationMins: 300,
+  };
+  const observation = new Date(now).toISOString();
+
+  it("keeps the predicted exhaustion time fixed between readings", () => {
+    const earlier = quotaForecast(report, observation, now);
+    expect(earlier).toMatchObject({
+      gapPoints: 15,
+      elapsedPercent: 60,
+      emptyAt: now + 60 * minute,
+      leftAtReset: 0,
+    });
+    const later = quotaForecast(report, observation, now + 10 * minute);
+    expect(later?.emptyAt).toBe(earlier?.emptyAt);
+    expect(later?.elapsedPercent).toBe(63);
+  });
+  it("separates even usage from headroom and does not combine different providers", () => {
+    expect(quotaForecast({ ...report, usedPercent: 60 }, observation, now)).toMatchObject({
+      gapPoints: 0,
+      emptyAt: null,
+      leftAtReset: 0,
+    });
+    expect(quotaForecast({ ...report, usedPercent: 45 }, observation, now)).toMatchObject({
+      gapPoints: -15,
+      emptyAt: null,
+      leftAtReset: 25,
+    });
+    const window = { ...report, id: "5h", label: "Session", kind: "session" as const };
+    const active = provider("first", "codex", {
+      usageLimits: { checkedAt: observation, windows: [window] },
+    });
+    const other = provider("other", "claudeAgent", {
+      usageLimits: { checkedAt: observation, windows: [{ ...window, usedPercent: 30 }] },
+    });
+    expect(providerStripWindows(active, [active, other], [], now)[0]?.forecast?.gapPoints).toBe(15);
+  });
+  it("omits stale, too early, reset, full and incomplete samples", () => {
+    for (const sample of [
+      undefined,
+      "unknown",
+      new Date(now - 31 * minute).toISOString(),
+      new Date(now + 2 * minute).toISOString(),
+    ]) {
+      expect(quotaForecast(report, sample, now)).toBeNull();
+    }
+    for (const override of [
+      { resetsAt: "invalid" },
+      { resetsAt: observation },
+      { resetsAt: new Date(now + 299 * minute).toISOString() },
+      { windowDurationMins: 0 },
+      { windowDurationMins: undefined },
+      { usedPercent: 0 },
+      { usedPercent: 100 },
+    ])
+      expect(quotaForecast({ ...report, ...override }, observation, now)).toBeNull();
   });
 });
 

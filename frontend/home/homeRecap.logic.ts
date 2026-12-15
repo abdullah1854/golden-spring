@@ -5,6 +5,7 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { ScopedProjectRef } from "@t3tools/contracts";
 import { sortWorkingThreadsBySend } from "@t3tools/client-runtime/state/thread-inbox";
 import { threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import { toSortableTimestamp } from "@t3tools/client-runtime/state/thread-sort";
@@ -54,6 +55,29 @@ export function threadSentAtMs(thread: SendInput): number {
         : thread.latestUserAuthoredMessageAt) ?? undefined,
     ) ?? 0,
   );
+}
+
+/** Match the user's own recent sends, even when another thread is still streaming. */
+export function recentProjectThreads(
+  threads: readonly EnvironmentThreadShell[],
+  project: ScopedProjectRef,
+) {
+  const conversations = listedHomeThreads(threads).filter(
+    (thread) =>
+      thread.environmentId === project.environmentId &&
+      thread.projectId === project.projectId &&
+      !thread.lineage.sideChat &&
+      thread.archivedAt === null &&
+      (thread.latestUserMessageAt !== null ||
+        thread.latestRun !== null ||
+        thread.visibleItemCount > 0),
+  );
+  return sortWorkingThreadsBySend(conversations)
+    .slice(0, 3)
+    .map((thread) => ({
+      thread,
+      at: new Date(threadSentAtMs(thread)).toISOString(),
+    }));
 }
 
 /** The day holding `nowMs` in this host's time zone. Date math keeps DST days 23 or 25 hours. */

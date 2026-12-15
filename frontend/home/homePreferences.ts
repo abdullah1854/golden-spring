@@ -87,6 +87,17 @@ export const readAutoFiledThreadKeys = () => decodeThreadKeys(readHomePreference
 export const saveAutoFiledThreadKeys = (keys: readonly string[]) =>
   writeHomePreference(autoFiledKey, JSON.stringify(keys));
 
+// A second device must not re-file loose conversations its owner left that way elsewhere.
+// Keep the original 48-hour policy on devices which already track their filing history.
+const firstUseKey = "golden-spring:auto-file-since:v1";
+export function autoFileSince(now: number): number {
+  const saved = readHomePreference(firstUseKey);
+  if (saved !== null && Number.isFinite(Number(saved)) && Number(saved) > 0) return Number(saved);
+  if (readHomePreference(autoFiledKey) !== null) return 0;
+  writeHomePreference(firstUseKey, String(now));
+  return now;
+}
+
 export const readAutoFileEnabled = () => readHomePreference(autoFileOptInKey) === "1";
 export const saveAutoFileEnabled = (enabled: boolean) =>
   writeHomePreference(autoFileOptInKey, enabled ? "1" : "0");

@@ -5,3 +5,15 @@
 *.log
 .env
 .env.*
+*.key
+*.bin
+*.pem
+*.sqlite*
+*.db
+*.zip
+*.tgz
+*.tar*
+*.map
+/.well-known/
+/dist/
+/profiles/

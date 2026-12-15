@@ -1,19 +1,14 @@
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import appCss from "../../index.css?inline";
 import { render } from "../../../test/render";
-import {
-  useAllEnvironmentShellsBootstrapped,
-  useProjects,
-  useQuietThreadShells,
-} from "../../state/entities";
+import { RegistryContext } from "@effect/atom-react";
+import { homeTestRegistry } from "./homeTestRegistry";
 import { applyThemeCss } from "../../themeCss";
 import type { Project } from "../../types";
 import { SidebarProvider } from "../ui/sidebar";
 import { HomePage } from "./HomePage";
-
-vi.mock("../../state/entities", { spy: true });
 
 const web: Project = {
   id: ProjectId.make("web"),
@@ -41,13 +36,13 @@ it("keeps a dark backing behind Home under a theme that clears the area's backgr
     "[data-slot=sidebar-inset],[data-slot=sidebar-inset]>div{background:rgba(0,0,0,0)}",
   );
   stack.defer(() => applyThemeCss(undefined));
-  vi.mocked(useProjects).mockReturnValue([web]);
-  vi.mocked(useQuietThreadShells).mockReturnValue([]);
-  vi.mocked(useAllEnvironmentShellsBootstrapped).mockReturnValue(true);
+  const registry = homeTestRegistry(stack, web, []);
   await using screen = await render(
-    <SidebarProvider>
-      <HomePage projectKey={undefined} onSelectProject={() => {}} />
-    </SidebarProvider>,
+    <RegistryContext.Provider value={registry}>
+      <SidebarProvider>
+        <HomePage projectKey={undefined} onSelectProject={() => {}} />
+      </SidebarProvider>
+    </RegistryContext.Provider>,
     { router: "/" },
   );
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();

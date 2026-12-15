@@ -13,20 +13,14 @@ import { expect, it, vi } from "vite-plus/test";
 
 import appCss from "../../index.css?inline";
 import { render } from "../../../test/render";
-import {
-  useAllEnvironmentShellsBootstrapped,
-  useProjects,
-  useQuietThreadShells,
-} from "../../state/entities";
-import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
+import { RegistryContext } from "@effect/atom-react";
+import { homeTestRegistry } from "./homeTestRegistry";
+import type { EnvironmentUsageStatus } from "../../state/usage";
 import { applyThemeCss } from "../../themeCss";
 import type { Project } from "../../types";
 import { SidebarProvider } from "../ui/sidebar";
-import { readAutoFileEnabled, saveAutoFileEnabled } from "./homePreferences";
 import { HomePage } from "./HomePage";
-
-vi.mock("../../state/entities", { spy: true });
-vi.mock("../../state/usage", { spy: true });
+import { autoFileSince, readAutoFileEnabled, saveAutoFileEnabled } from "./homePreferences";
 
 const ENV_ID = EnvironmentId.make("local");
 const web: Project = {
@@ -189,6 +183,16 @@ it("requires explicit opt-in for automatic server-side grouping", () => {
   expect(readAutoFileEnabled()).toBe(false);
 });
 
+it("does not backfill existing threads on a new device, even after a refresh", () => {
+  const now = FIXED_NOW.getTime();
+  expect(autoFileSince(now)).toBe(now);
+  expect(autoFileSince(now + 60_000)).toBe(now);
+  localStorage.removeItem("golden-spring:auto-file-since:v1");
+  localStorage.setItem("t3code:home:auto-filed-threads:v1", '["seen"]');
+  expect(autoFileSince(now)).toBe(0);
+  localStorage.removeItem("t3code:home:auto-filed-threads:v1");
+});
+
 it("switches to Usage tab on Home, renders heatmap, and updates day details on cell click", async () => {
   using stack = new DisposableStack();
   vi.setSystemTime(FIXED_NOW);
@@ -220,34 +224,18 @@ it("switches to Usage tab on Home, renders heatmap, and updates day details on c
   const peakDateParts = peakDay.split("-").map(Number);
   const peakDate = new Date(peakDateParts[0]!, peakDateParts[1]! - 1, peakDateParts[2]!, 14, 0, 0);
 
-  vi.mocked(useProjects).mockReturnValue([web]);
-  vi.mocked(useQuietThreadShells).mockReturnValue([
-    makeThread("t-peak", "Shipped quarterly analytics dashboard", peakDate),
-  ]);
-  vi.mocked(useAllEnvironmentShellsBootstrapped).mockReturnValue(true);
-  vi.mocked(useUsage).mockReturnValue({
-    merged: {} as ReturnType<typeof useUsage>["merged"],
-    environments: [env],
-    selectedEnvironments: [env],
-    isPending: false,
-    shown: {
-      window: {
-        sinceDay: UsageDay.make("2025-12-01"),
-        untilDay: UsageDay.make(today),
-        timeZone: "Asia/Taipei",
-        resolution: "day",
-      },
-      merged: {} as ReturnType<typeof useUsage>["merged"],
-      environments: [env],
-    },
-    isPartial: false,
-    refresh: vi.fn(async () => {}),
-  });
-
+  const registry = homeTestRegistry(
+    stack,
+    web,
+    [makeThread("t-peak", "Shipped quarterly analytics dashboard", peakDate)],
+    env,
+  );
   await using screen = await render(
-    <SidebarProvider>
-      <HomePage projectKey={undefined} onSelectProject={() => {}} />
-    </SidebarProvider>,
+    <RegistryContext.Provider value={registry}>
+      <SidebarProvider>
+        <HomePage projectKey={undefined} onSelectProject={() => {}} />
+      </SidebarProvider>
+    </RegistryContext.Provider>,
     { router: "/" },
   );
 
@@ -278,12 +266,91 @@ it("switches to Usage tab on Home, renders heatmap, and updates day details on c
   idleCell.click();
   await expect.element(screen.getByText(/No recorded AI usage on/)).toBeInTheDocument();
 
-  // useUsage compares its input window by reference during render, so the object must stay stable.
-  const passedWindows = vi.mocked(useUsage).mock.calls.map(([input]) => input);
-  expect(passedWindows.length).toBeGreaterThanOrEqual(2);
-  expect(new Set(passedWindows).size).toBe(1);
+  // The real useUsage hook has now answered and re-rendered twice. An unstable
+  // window makes that render loop until React aborts instead of showing this day.
+  expect(document.querySelector('[data-usage-day-detail="' + idleDay + '"]')).not.toBeNull();
 
   // Switch back to Home tab
   document.querySelector<HTMLButtonElement>('[data-home-tab="home"]')!.click();
   await expect.element(screen.getByRole("heading", { name: /Good / })).toBeInTheDocument();
+});
+
+it("uses exact short windows and keeps day navigation, provider and cost filters in sync", async () => {
+  using stack = new DisposableStack();
+  vi.setSystemTime(FIXED_NOW);
+  stack.defer(() => vi.useRealTimers());
+  const today = fixedIsoDay(0);
+  const yesterday = fixedIsoDay(-1);
+  const buckets = [
+    makeBucket(fixedIsoDay(-30), "codex", "outside-month", 100, 10, 100, 0, 1),
+    makeBucket(fixedIsoDay(-29), "codex", "month-start", 100, 10, 30, 0, 1),
+    makeBucket(fixedIsoDay(-7), "codex", "outside-week", 100, 10, 8, 0, 1),
+    makeBucket(fixedIsoDay(-6), "codex", "week-start", 100, 10, 7, 0, 1),
+    makeBucket(yesterday, "codex", "yesterday-only", 200, 20, 2, 0, 2),
+    makeBucket(today, "claude", "today-only", 300, 30, 1, 0, 3),
+  ];
+  const registry = homeTestRegistry(stack, web, [], makeUsageEnv(buckets, today));
+  await using screen = await render(
+    <RegistryContext.Provider value={registry}>
+      <SidebarProvider>
+        <HomePage projectKey={undefined} tab="usage" onSelectProject={() => {}} />
+      </SidebarProvider>
+    </RegistryContext.Provider>,
+    { router: "/" },
+  );
+  const button = (name: string) => screen.getByRole("button", { name, exact: true });
+  const days = () =>
+    Array.from(document.querySelectorAll<HTMLElement>("[data-home-usage] [data-heatmap-day]"));
+  const day = () => document.querySelector<HTMLElement>("[data-usage-day-detail]")!;
+  const summary = () => document.querySelector('[aria-label="Usage summary"]')!.textContent;
+  await expect.element(button("1Y")).toHaveAttribute("aria-pressed", "true");
+  await button("1M").click();
+  await expect.element(button("1M")).toHaveAttribute("aria-pressed", "true");
+  expect(days()).toHaveLength(30);
+  expect(days()[0]?.dataset.heatmapDay).toBe(fixedIsoDay(-29));
+  expect(summary()).toContain("$48.00");
+  await button("1W").click();
+  await expect.element(button("1W")).toHaveAttribute("aria-pressed", "true");
+  expect(days()).toHaveLength(7);
+  expect(days()[0]?.dataset.heatmapDay).toBe(fixedIsoDay(-6));
+  expect(days().at(-1)?.dataset.heatmapDay).toBe(today);
+  expect(summary()).toContain("$10.00");
+  await button("Est. Cost").click();
+  days()[0]!.click();
+  await vi.waitFor(() => expect(day().dataset.usageDayDetail).toBe(fixedIsoDay(-6)));
+  expect(day().textContent).toContain("week-start");
+  days()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  await vi.waitFor(() => expect(day().dataset.usageDayDetail).toBe(fixedIsoDay(-5)));
+  expect(document.activeElement).toBe(days()[1]);
+
+  await button("1D").click();
+  await expect.element(button("1D")).toHaveAttribute("aria-pressed", "true");
+  expect(day().dataset.usageDayDetail).toBe(today);
+  expect(day().textContent).toContain("today-only");
+  expect(day().textContent).not.toContain("yesterday-only");
+  expect(day().textContent).toContain("$1.00");
+  await expect.element(button("Next day")).toBeDisabled();
+  await button("Previous day").click();
+  expect(day().dataset.usageDayDetail).toBe(yesterday);
+  expect(day().textContent).toContain("yesterday-only");
+  await button("Previous day").click();
+  expect(day().textContent).toContain("No recorded AI usage");
+  await button("Today").click();
+  expect(day().dataset.usageDayDetail).toBe(today);
+
+  await button("1W").click();
+  await button("Codex").click();
+  expect(summary()).toContain("$9.00");
+  await button("1D").click();
+  await expect.element(button("Codex")).toHaveAttribute("aria-pressed", "true");
+  expect(day().textContent).toContain("No recorded AI usage");
+  await button("All providers").click();
+  expect(day().textContent).toContain("today-only");
+  await button("3M").click();
+  expect(days().length).toBeGreaterThan(80);
+  await button("6M").click();
+  expect(days().length).toBeGreaterThan(170);
+  await button("1Y").click();
+  expect(days().length).toBeGreaterThan(350);
+  await expect.element(button("Est. Cost")).toHaveAttribute("aria-pressed", "true");
 });

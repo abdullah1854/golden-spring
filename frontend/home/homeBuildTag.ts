@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Vite reads the fork base before the application runtime exists.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Vite reads the fork base before the application runtime exists.
 import * as NodeChildProcess from "node:child_process";
 
 // Upstream APP_VERSION falls back to the package manifest on nightly tags.

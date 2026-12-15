@@ -18,6 +18,8 @@ import {
   type StripWindow,
 } from "./homeProviders.logic";
 import { whenIdle } from "./SidebarActivityHeatmap";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { describeForecast } from "./quotaForecast";
 
 /**
  * Each enabled provider on each connected environment: whether it is ready, and its limits as the
@@ -89,6 +91,11 @@ function ProviderEntry({ entry, now }: { entry: StripEntry; now: number }) {
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const { display } = entry;
   const status = getProviderSummary(entry.provider, m).headline;
+  const risk = entry.ready
+    ? entry.windows
+        .filter((w) => w.forecast?.emptyAt != null)
+        .toSorted((a, b) => a.forecast!.emptyAt! - b.forecast!.emptyAt!)[0]
+    : null;
   const resets = entry.ready
     ? entry.windows.flatMap((window) => {
         const at = Date.parse(window.resetsAt ?? "");
@@ -124,7 +131,7 @@ function ProviderEntry({ entry, now }: { entry: StripEntry; now: number }) {
               <span className="sr-only">{status}</span>
               <span className="ms-auto flex shrink-0 items-center gap-3">
                 {entry.windows.map((window) => (
-                  <WindowMeter key={window.key} window={window} />
+                  <WindowMeter key={window.key} window={window} now={now} />
                 ))}
                 {entry.hiddenWindows > 0 && (
                   <span className="text-xs tabular-nums text-muted-foreground">
@@ -148,6 +155,11 @@ function ProviderEntry({ entry, now }: { entry: StripEntry; now: number }) {
             </span>
           )}
         </span>
+        {risk?.forecast && (
+          <span data-home-forecast className="mt-0.5 text-xs text-warning-foreground tabular-nums">
+            {risk.label} · {describeForecast(risk.forecast, now, m).outcome}
+          </span>
+        )}
         {resets.map(({ window, at, resetsAt }) => (
           <span key={window.key} className="ps-6 text-xs text-warning-foreground">
             {gt`${{ label: window.label }} resets in ${{ duration: formatDuration(at - now, m) }} · ${{ time: formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m) }}`}
@@ -159,13 +171,16 @@ function ProviderEntry({ entry, now }: { entry: StripEntry; now: number }) {
 }
 
 /** One limit as a thin bar, in the thread details card's tones and the "show used" setting. */
-function WindowMeter({ window }: { window: StripWindow }) {
+function WindowMeter({ window, now }: { window: StripWindow; now: number }) {
   const gt = useGT();
+  const m = useMessages();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const displayed = usageLimitDisplayPercent(window.left, showUsed);
   const tone = window.left <= 10 ? "error" : isNearLimit(window) ? "warning" : null;
-  return (
-    <span className="flex items-center gap-1.5 text-xs">
+  const forecast = window.forecast;
+  const tick = forecast ? usageLimitDisplayPercent(100 - forecast.elapsedPercent, showUsed) : null;
+  const content = (
+    <>
       <span className="max-w-20 truncate text-muted-foreground">{window.label}</span>
       <span aria-hidden className="relative h-1 w-10 overflow-hidden rounded-full bg-muted">
         {displayed > 0 && (
@@ -179,6 +194,13 @@ function WindowMeter({ window }: { window: StripWindow }) {
                   : "bg-foreground/70",
             )}
             style={{ width: `${displayed}%` }}
+          />
+        )}
+        {tick !== null && (
+          <span
+            data-usage-pace-mark
+            className="absolute inset-y-0 w-px bg-foreground ring-1 ring-background"
+            style={{ left: `${tick}%` }}
           />
         )}
       </span>
@@ -197,6 +219,28 @@ function WindowMeter({ window }: { window: StripWindow }) {
         </span>
         <span aria-hidden>{displayed}%</span>
       </span>
-    </span>
+    </>
+  );
+  if (!forecast) return <span className="flex items-center gap-1.5 text-xs">{content}</span>;
+  const { pace, outcome } = describeForecast(forecast, now, m);
+  return (
+    <SharedTooltipTrigger
+      side="top"
+      render={<span data-home-quota-meter className="flex items-center gap-1.5 text-xs" />}
+      label={
+        <div data-home-forecast-details className="flex max-w-64 flex-col gap-1 text-xs">
+          <span className="font-medium">
+            {window.label} · {pace}
+          </span>
+          <span className="text-muted-foreground">{gt`${{ used: 100 - window.left }}% used · ${{ elapsed: forecast.elapsedAtCheck }}% of time elapsed at last check`}</span>
+          <span>{outcome}</span>
+        </div>
+      }
+    >
+      {content}
+      <span className="sr-only">
+        {pace} · {outcome}
+      </span>
+    </SharedTooltipTrigger>
   );
 }

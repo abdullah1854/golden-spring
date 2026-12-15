@@ -13,16 +13,21 @@ import { PROVIDER_ORDER, PROVIDER_PRESENTATION, providersWithUsage } from "../us
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentUsageStatus } from "../../state/usage";
 import type { Project } from "../../types";
+import { addDays, buildHeatmapCells, HEATMAP_MAX_WEEKS } from "./activityHeatmap.logic";
 import {
   buildMonthlySummary,
   buildUsageHeatmap,
   computeUsageSummaryStats,
   findNearestActiveDay,
+  firstUsageHistoryDay,
+  formatUsagePeriod,
+  HOME_USAGE_RANGES,
   mergeUsageForDay,
   mergeUsageSlice,
   resolveSelectedUsageDay,
   stepUsageDay,
   threadsActiveOnDay,
+  usagePeriod,
 } from "./homeUsage.logic";
 
 const ENV_ID = EnvironmentId.make("local");
@@ -94,6 +99,79 @@ function makeEnv(buckets: readonly UsageBucket[]): EnvironmentUsageStatus {
     summary,
   };
 }
+
+describe("usagePeriod", () => {
+  it("offers six ranges and keeps the original calendar columns for long views", () => {
+    expect(HOME_USAGE_RANGES.map((item) => item.label)).toEqual([
+      "1D",
+      "1W",
+      "1M",
+      "3M",
+      "6M",
+      "1Y",
+    ]);
+    for (const [range, weeks] of [
+      ["3m", 13],
+      ["6m", 26],
+      ["1y", 52],
+    ] as const) {
+      const grid = buildUsageHeatmap({ today: TODAY, weeks, daily: [], metric: "tokens" });
+      expect(usagePeriod(range, TODAY)).toEqual({
+        sinceDay: grid.cells[0]!.day,
+        untilDay: TODAY,
+        weeks,
+      });
+    }
+  });
+
+  it("defaults to today and bounds single-day navigation to real cached calendar dates", () => {
+    const first = addDays(TODAY, 1 - HEATMAP_MAX_WEEKS * 7);
+    expect(firstUsageHistoryDay(TODAY)).toBe(first);
+    for (const requested of [undefined, "2026-12-12", "2026-02-30", "bad", addDays(first, -1)]) {
+      expect(usagePeriod("1d", TODAY, requested)).toEqual({
+        sinceDay: TODAY,
+        untilDay: TODAY,
+        weeks: null,
+      });
+    }
+    expect(usagePeriod("1d", TODAY, first)).toEqual({
+      sinceDay: first,
+      untilDay: first,
+      weeks: null,
+    });
+    expect(formatUsagePeriod(usagePeriod("1d", TODAY, "2026-12-10"), "en-US")).toBe("Dec 10, 2026");
+  });
+
+  it.each([
+    ["1w", "2027-01-03", "2026-12-28", 7],
+    ["1w", "2026-12-12", "2026-12-06", 7],
+    ["1w", "2024-03-01", "2024-02-24", 7],
+    ["1m", "2024-03-01", "2024-02-01", 30],
+    ["1m", "2026-03-01", "2026-01-31", 30],
+    ["1m", "2026-12-12", "2026-11-13", 30],
+  ] as const)("shows exactly %s ending %s, including empty days", (range, today, first, count) => {
+    const period = usagePeriod(range, today, "2025-12-31");
+    expect(period).toEqual({ sinceDay: first, untilDay: today, weeks: null });
+    const env = makeEnv(
+      [addDays(first, -1), first, today, addDays(today, 1)].map((day) =>
+        makeBucket({ day: UsageDay.make(day), provider: "codex", model: "example" }),
+      ),
+    );
+    const merged = mergeUsageSlice([env], { ...period, provider: null });
+    const cells = buildHeatmapCells({ ...period, daily: merged.daily });
+    expect(cells).toHaveLength(count);
+    expect(cells[0]?.day).toBe(first);
+    expect(cells.at(-1)?.day).toBe(today);
+    expect(cells[1]?.totalTokens).toBe(0);
+    expect(computeUsageSummaryStats(cells, merged, "tokens")).toMatchObject({
+      totalDays: count,
+      activeDays: 2,
+      totalTokens: 11_000,
+      costUsd: 3,
+      records: 8,
+    });
+  });
+});
 
 describe("buildUsageHeatmap", () => {
   it("colors cells by cost quartiles when metric is cost", () => {

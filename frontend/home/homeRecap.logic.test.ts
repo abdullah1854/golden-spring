@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { sortWorkingThreadsBySend } from "@t3tools/client-runtime/state/thread-inbox";
 import * as DateTime from "effect/DateTime";
@@ -11,6 +12,7 @@ import {
   capRows,
   filterHomeRecap,
   localDayBounds,
+  recentProjectThreads,
   resolveRecapStatus,
   threadSentAtMs,
 } from "./homeRecap.logic";
@@ -84,6 +86,24 @@ describe("threadSentAtMs", () => {
       threads.toSorted((a, b) => threadSentAtMs(b) - threadSentAtMs(a)).map((thread) => thread.id),
     );
   });
+});
+
+it("resumes the three most recent conversations only in the chosen environment and project", () => {
+  const rows = ["1", "4", "2", "3"].map((id) => shell(id, `2026-12-10T0${id}:00:00Z`, unseenDone));
+  const common = shell("hidden", now, unseenDone);
+  const visible = recentProjectThreads(
+    [
+      ...rows,
+      { ...common, environmentId: EnvironmentId.make("other-machine") },
+      { ...common, projectId: ProjectId.make("other-project") },
+      { ...common, archivedAt: now },
+      { ...common, deletedAt: now },
+      { ...common, lineage: { ...common.lineage, sideChat: true } },
+      { ...common, latestRun: null, latestUserMessageAt: null, visibleItemCount: 0 },
+    ],
+    scopeProjectRef(base.environmentId, base.projectId),
+  );
+  expect(visible.map((row) => row.thread.id)).toEqual(["4", "3", "2"]);
 });
 
 describe("buildHomeRecap", () => {

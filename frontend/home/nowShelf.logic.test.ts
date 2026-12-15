@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderInstanceId,
+  RunId,
+  ThreadId,
+  RuntimeRequestId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { makeThreadFixture } from "../../test-fixtures";
 import { summarizeGroupStatus } from "./groupStatusSummary";
 import { buildNowShelf, NOW_SHELF_KINDS, sameNowShelf } from "./nowShelf.logic";
@@ -130,6 +137,36 @@ describe("buildNowShelf", () => {
     expect(entries.find((entry) => entry.title === "Thread l")?.status).toBe("limited");
   });
 
+  it("dates requests from the prompt rather than the run and resets on replacement", () => {
+    const busy = thread("a", "working");
+    const awaiting = (at: string) => ({
+      ...busy,
+      hasPendingApprovals: true,
+      source: {
+        ...busy.source,
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("approval"),
+          kind: "command" as const,
+          createdAt: DateTime.makeUnsafe(at),
+        },
+      },
+    });
+    const a = buildNowShelf([awaiting(AT)], noPlace);
+    expect(a[0]).toMatchObject({
+      kind: "attention",
+      status: "approval",
+      waitingSince: AT,
+      startedAt: null,
+    });
+    expect(sameNowShelf(a, buildNowShelf([awaiting(completedRun.startedAt)], noPlace))).toBe(false);
+    expect(buildNowShelf([busy], noPlace)[0]?.waitingSince).toBeNull();
+    expect(
+      buildNowShelf([{ ...busy, hasPendingUserInput: true, pendingUserInputAt: AT }], noPlace)[0]
+        ?.waitingSince,
+    ).toBe(AT);
+    expect(buildNowShelf([thread("b", "approval")], noPlace)[0]?.waitingSince).toBeNull();
+  });
+
   it("leaves out quiet, ongoing-only, settled, archived and deleted threads", () => {
     const entries = buildNowShelf(
       [
@@ -152,6 +189,28 @@ describe("buildNowShelf", () => {
       candidate.group ? candidate.group.name : `project on ${candidate.environmentId}`,
     );
     expect(entries.map((entry) => entry.place)).toEqual(["Billing", "project on mac"]);
+  });
+
+  it("times the work in progress even when a newer message has been queued", () => {
+    const running = thread("active", "working");
+    const resumed = {
+      ...running,
+      runtime: { ...runtime("running"), activityStartedAt: completedRun.startedAt },
+      latestRun: {
+        ...completedRun,
+        runId: RunId.make("new"),
+        status: "queued" as const,
+        startedAt: null,
+        completedAt: null,
+      },
+    };
+    const start = (candidate: typeof running) => buildNowShelf([candidate], noPlace)[0]?.startedAt;
+    expect(start(running)).toBe(completedRun.startedAt);
+    expect(start(resumed)).toBe(completedRun.startedAt);
+    expect(start({ ...resumed, runtime: runtime("running") })).toBeNull();
+    expect(start({ ...resumed, hasPendingApprovals: true })).toBeNull();
+    expect(start(thread("idle", "waiting"))).toBeNull();
+    expect(start(thread("done", "done-unseen"))).toBeNull();
   });
 
   it("buckets each thread exactly as the group heading chips count it", () => {
@@ -183,11 +242,12 @@ describe("sameNowShelf", () => {
     expect(sameNowShelf(shelf(), shelf())).toBe(true);
   });
 
-  it("sees a new title, state, place or order", () => {
+  it("sees a new title, state, start time, place or order", () => {
     const [first, second] = shelf();
     expect(sameNowShelf(shelf(), [{ ...first!, title: "Renamed" }, second!])).toBe(false);
     expect(sameNowShelf(shelf(), [{ ...first!, kind: "failed" }, second!])).toBe(false);
     expect(sameNowShelf(shelf(), [{ ...first!, place: "Billing" }, second!])).toBe(false);
+    expect(sameNowShelf(shelf(), [first!, { ...second!, startedAt: AT }])).toBe(false);
     expect(sameNowShelf(shelf(), [second!, first!])).toBe(false);
     expect(sameNowShelf(shelf(), [first!])).toBe(false);
   });

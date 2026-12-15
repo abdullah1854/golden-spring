@@ -136,6 +136,26 @@ export function heatmapMonthLabels(firstDay: string, weeks: number): readonly He
   }));
 }
 
+export function firstHeatmapDay(today: string, weeks: number): string {
+  return addDays(today, -(weekday(today) + 7 * (weeks - 1)));
+}
+
+/** Inclusive calendar days, including dates with no reported usage. */
+export function buildHeatmapCells(input: {
+  readonly sinceDay: string;
+  readonly untilDay: string;
+  readonly daily: readonly HeatmapDayTotals[];
+}): readonly HeatmapCell[] {
+  const byDay = new Map(input.daily.map((entry) => [entry.day, entry]));
+  const days: HeatmapDayTotals[] = [];
+  for (let day = input.sinceDay; day <= input.untilDay; day = addDays(day, 1)) {
+    const totals = byDay.get(day);
+    days.push({ day, totalTokens: totals?.totalTokens ?? 0, costUsd: totals?.costUsd ?? 0 });
+  }
+  const thresholds = heatmapThresholds(days.map((entry) => entry.totalTokens));
+  return days.map((entry) => ({ ...entry, level: heatmapLevel(entry.totalTokens, thresholds) }));
+}
+
 /** Whole weeks ending with the one that holds `today`; later days of that week are left out. */
 export function buildActivityHeatmap(input: {
   readonly today: string;
@@ -144,21 +164,14 @@ export function buildActivityHeatmap(input: {
 }): ActivityHeatmap {
   const { today, weeks } = input;
   if (weeks <= 0) return { weeks: 0, cells: [], months: [], totalTokens: 0, totalCostUsd: 0 };
-  const byDay = new Map(input.daily.map((entry) => [entry.day, entry]));
-  const firstDay = addDays(today, -(weekday(today) + 7 * (weeks - 1)));
-  const days: HeatmapDayTotals[] = [];
-  for (let day = firstDay; day <= today; day = addDays(day, 1)) {
-    const totals = byDay.get(day);
-    days.push({ day, totalTokens: totals?.totalTokens ?? 0, costUsd: totals?.costUsd ?? 0 });
-  }
-  const thresholds = heatmapThresholds(days.map((entry) => entry.totalTokens));
+  const firstDay = firstHeatmapDay(today, weeks);
+  const cells = buildHeatmapCells({ sinceDay: firstDay, untilDay: today, daily: input.daily });
   let totalTokens = 0;
   let totalCostUsd = 0;
-  const cells = days.map((entry): HeatmapCell => {
+  for (const entry of cells) {
     totalTokens += entry.totalTokens;
     totalCostUsd += entry.costUsd;
-    return { ...entry, level: heatmapLevel(entry.totalTokens, thresholds) };
-  });
+  }
   return {
     weeks,
     cells,
